@@ -1,14 +1,343 @@
 'use client';
-import {useEffect,useState} from 'react';
-const api=process.env.NEXT_PUBLIC_ENABLE_BOOKINGS==='true' ? process.env.NEXT_PUBLIC_BOOKING_API||'' : '';
-type Slot={time:string;tables:number;seats:number;layout:{id:number;seats:number;state:string}[]};
-export default function ReservationRequest(){
- const [date,setDate]=useState(''),[slots,setSlots]=useState<Slot[]>([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[adults,setAdults]=useState(2),[children,setChildren]=useState(0),[babies,setBabies]=useState(0),[time,setTime]=useState('');
- const people=adults+children+babies;
- function counter(label:string,value:number,setValue:(n:number)=>void,min=0){return <div className="guest-counter"><span>{label}</span><div><button type="button" aria-label={`Diminuir ${label}`} disabled={value<=min} onClick={()=>{setValue(value-1);setTime('');}}>−</button><output aria-live="polite">{value}</output><button type="button" aria-label={`Aumentar ${label}`} disabled={people>=48} onClick={()=>{setValue(value+1);setTime('');}}>+</button></div></div>}
- useEffect(()=>{setTime('');setSlots([]);if(!date||!api)return;const controller=new AbortController();setStatus('A consultar disponibilidade…');fetch(`${api}/availability?date=${date}`,{signal:controller.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{setSlots(d.slots);setStatus(d.slots.length?'':'Sem horários disponíveis nesta data. À segunda-feira estamos encerrados.');}).catch(e=>{if(e.name!=='AbortError')setStatus('Não foi possível consultar a disponibilidade. Contacte o restaurante.');});return()=>controller.abort();},[date]);
- async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const form=e.currentTarget;const fields=new FormData(form);setBusy(true);setStatus('A enviar o pedido…');try{const response=await fetch(`${api}/bookings`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date,time,people,name:fields.get('name'),phone:fields.get('phone'),email:fields.get('email')||'',children,babies,chair:fields.has('chair'),message:fields.get('message')})});const result=await response.json();if(!response.ok)throw Error(result.error);setStatus(`Pedido recebido. Referência: ${result.id}. Aguarde contacto do restaurante: a reserva ainda não está confirmada. Para informações, contacte o restaurante pelo 925 204 024.`);setTime('');setSlots([]);form.reset();setAdults(2);setChildren(0);setBabies(0);setDate('');}catch(e){setStatus(e instanceof Error?e.message:'Não foi possível enviar.');}finally{setBusy(false);}}
- return <section className="booking-section" id="reservas" aria-labelledby="booking-title"><span className="eyebrow">RESERVAS / SALA INTERIOR</span><h2 id="booking-title">Um lugar à mesa.</h2><p>Terça-feira a domingo · 12:00–15:00 e 19:00–22:00. Segunda-feira encerrado. Reservas de 1 hora, apenas no interior.</p>
- {!api&&<p className="booking-status">As reservas online ainda não estão ativadas. Contacte-nos pelo <a href="tel:+351925204024">925 204 024</a>.</p>}
- <form onSubmit={submit}><fieldset className="guest-picker"><legend>Quem vem à mesa?</legend>{counter("Adultos",adults,setAdults,1)}{counter("Crianças",children,setChildren)}{counter("Bebés",babies,setBabies)}<p>{people} pessoas no total · bebés incluídos</p></fieldset><div className="booking-fields"><label>Data<input required type="date" min={new Intl.DateTimeFormat('en-CA',{timeZone:'Atlantic/Azores',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())} value={date} onChange={e=>setDate(e.target.value)}/></label><label>Horário e mesas disponíveis<select required value={time} onChange={e=>setTime(e.target.value)} disabled={!api||!slots.length}><option value="">Escolha um horário</option>{slots.map(s=><option key={s.time} value={s.time} disabled={s.seats<people}>{s.time}{s.seats<people?' · sem disponibilidade para o grupo':` · ${s.tables} ${s.tables===1?'mesa disponível':'mesas disponíveis'}`}</option>)}</select></label><label className="booking-check"><input name="chair" type="checkbox"/>Precisamos de cadeira de bebé</label><label>Nome<input name="name" required autoComplete="name" maxLength={120}/></label><label>Telemóvel<input name="phone" required type="tel" autoComplete="tel" maxLength={30}/></label><label>Email<input required name="email" type="email" autoComplete="email" maxLength={254}/></label></div><label className="booking-message">Mensagem para o restaurante (opcional)<textarea name="message" rows={4} maxLength={2000} placeholder="Alergias, intolerâncias, carrinho de bebé ou informações adicionais."/></label><p>Estes dados serão usados pelo restaurante para tratar o pedido. Partilhe apenas as informações necessárias. O email e o telemóvel são necessários para tratar o pedido e contactar consigo. Verifique os contactos antes de enviar. O pedido depende de aprovação do restaurante.</p><p role="status" aria-live="polite">{status}</p><button disabled={!api||busy||!time} type="submit">{busy?'A enviar…':'Pedir reserva'}</button></form></section>;
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { bookingConfig } from '@/data/booking';
+import { restaurant } from '@/data/restaurant';
+import styles from './ReservationRequest.module.css';
+
+const api = process.env.NEXT_PUBLIC_ENABLE_BOOKINGS === 'true'
+  ? process.env.NEXT_PUBLIC_BOOKING_API?.replace(/\/$/, '')
+  : undefined;
+
+type Slot = { time: string; tables: number; seats: number };
+type Service = 'Almoço' | 'Jantar';
+type Group = { adults: number; children: number; babies: number };
+const guests = { adults: 'Adultos', children: 'Crianças', babies: 'Bebés' };
+const services: Service[] = ['Almoço', 'Jantar'];
+const azores = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: bookingConfig.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const longDate = new Intl.DateTimeFormat('pt-PT', {
+  timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+});
+const week = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function dayOf(date: string) {
+  return new Date(date + 'T12:00:00Z');
+}
+
+function nextDay(date: string, offset = 1) {
+  const day = dayOf(date);
+  day.setUTCDate(day.getUTCDate() + offset);
+  return day.toISOString().slice(0, 10);
+}
+
+function closed(date: string) {
+  return bookingConfig.serviceHours.closedWeekdays.includes(dayOf(date).getUTCDay());
+}
+
+function serviceOf(time: string): Service {
+  return time < '16:00' ? 'Almoço' : 'Jantar';
+}
+
+function Telephone() {
+  const number = restaurant.phone || '925 204 024';
+  return <a href={`tel:+351${number.replace(/\s/g, '')}`}>{number}</a>;
+}
+
+function ServiceIcon({ service }: { service: Service }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {service === 'Almoço' ? <>
+        <circle cx="12" cy="12" r="4.5" />
+        <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" />
+      </> : <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />}
+    </svg>
+  );
+}
+
+export default function ReservationRequest() {
+  const [today, setToday] = useState('');
+  const [date, setDate] = useState('');
+  const [group, setGroup] = useState<Group>({ adults: 2, children: 0, babies: 0 });
+  const [chair, setChair] = useState(false);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [availability, setAvailability] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reload, setReload] = useState(0);
+  const [service, setService] = useState<Service>('Almoço');
+  const [time, setTime] = useState('');
+  const [contacts, setContacts] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [reference, setReference] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const people = group.adults + group.children + group.babies;
+  const peopleLabel = people === 1 ? '1 pessoa' : `${people} pessoas`;
+  const composition = [
+    group.adults === 1 ? '1 adulto' : `${group.adults} adultos`,
+    group.children && (group.children === 1 ? '1 criança' : `${group.children} crianças`),
+    group.babies && (group.babies === 1 ? '1 bebé' : `${group.babies} bebés`),
+  ].filter(Boolean).join(' · ');
+  const hasTime = slots.some(slot => slot.time === time && slot.seats >= people);
+  const available = (period: Service) => slots.some(slot =>
+    serviceOf(slot.time) === period && slot.seats >= people);
+  const canChoose = availability === 'ready' && !!date && date >= today && !closed(date);
+  const dateLabel = date ? longDate.format(dayOf(date)) : 'Escolha uma data';
+
+  useEffect(() => {
+    const [day, hour] = azores.format(new Date()).split(' ');
+    setToday(day);
+    let first = hour >= '21:00' ? nextDay(day) : day;
+    if (closed(first)) first = nextDay(first);
+    setDate(first);
+  }, []);
+
+  useEffect(() => {
+    if (!api || !date || date < today || closed(date)) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setAvailability('error');
+    }, 15000);
+    fetch(`${api}/availability?date=${date}`, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const { slots: options }: { slots: Slot[] } = await response.json();
+        if (!Array.isArray(options)) throw new Error();
+        if (controller.signal.aborted) return;
+        setSlots(options);
+        setAvailability('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAvailability('error');
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [date, today, reload]);
+
+  useEffect(() => {
+    if (error) notice.current?.focus();
+    else if (contacts || reference) heading.current?.focus();
+  }, [contacts, reference, error]);
+
+  // Prefer a bookable service while preserving the visitor's choice where possible.
+  const otherService = service === 'Almoço' ? 'Jantar' : 'Almoço';
+  const period = !available(service) && available(otherService) ? otherService : service;
+
+  function changeDay(value: string, refresh = false) {
+    if (value === date && !refresh) return;
+    setDate(value);
+    setTime('');
+    setService('Almoço');
+    setSlots([]);
+    setAvailability('loading');
+    setError('');
+    if (refresh) setReload(n => n + 1);
+  }
+
+  function changeGroup(kind: keyof Group, delta: number) {
+    setGroup({ ...group, [kind]: group[kind] + delta });
+    if (!slots.some(slot => slot.time === time && slot.seats >= people + delta)) setTime('');
+    setError('');
+  }
+
+  function editVisit() {
+    setContacts(false);
+    setError('');
+    heading.current?.focus();
+  }
+
+  async function sendRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || sending || !contacts || !canChoose || !hasTime) return;
+    const fields = new FormData(event.currentTarget);
+    const read = (name: string) => String(fields.get(name) ?? '').trim();
+    const name = read('name'), phone = read('phone'), email = read('email');
+    if (!name) return setError('Indique o seu nome.');
+    if (!/^\+?[\d\s()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ''))) {
+      return setError('Verifique o telemóvel. Indique entre 7 e 15 algarismos, incluindo o indicativo, se aplicável.');
+    }
+    if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email)) return setError('Verifique o endereço de email.');
+    if (`${date} ${time}` <= azores.format(new Date())) {
+      changeDay(date, true);
+      setContacts(false);
+      return setError('A hora escolhida já passou. Escolha outro horário.');
+    }
+    setSending(true);
+    setError('');
+    try {
+      const response = await fetch(`${api}/bookings`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, time, people, name, phone, email, children: group.children,
+          babies: group.babies, chair, message: read('message') }),
+      });
+      if (response.status === 409) {
+        changeDay(date, true);
+        setContacts(false);
+        return setError('Já não há lugares suficientes a essa hora. Escolha outro horário. Guardámos os contactos neste formulário.');
+      }
+      const result = await response.json();
+      if (!response.ok && response.status < 500) {
+        return setError(result.error || 'Não foi possível enviar o pedido. Verifique os dados.');
+      }
+      if (!response.ok || !result.id) throw new Error();
+      setReference(result.id);
+      form.current?.reset();
+    } catch {
+      setError('Não foi possível confirmar a receção. Antes de repetir o pedido, verifique o email ou contacte o restaurante.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const summary = (
+    <dl className={styles.summary}>
+      <div><dt>Data</dt><dd>{dateLabel}</dd></div>
+      <div><dt>Hora</dt><dd>{time ? `${time} · ${serviceOf(time)}` : 'Por escolher'}</dd></div>
+      <div><dt>Grupo</dt><dd>{peopleLabel}
+        {(contacts || reference) && <small>{composition}</small>}
+        {chair && <small>Cadeira de bebé</small>}
+      </dd></div>
+    </dl>
+  );
+
+  if (reference) return (
+    <section id="reservas" className={styles.page}>
+      <div className={styles.receipt}>
+        <p className={styles.kicker}>Aguarda aprovação</p>
+        <h1 tabIndex={-1} ref={heading}>Pedido recebido</h1>
+        <p>A sua mesa fica reservada quando a Furna confirmar o pedido. Aguarde a nossa resposta por email ou telemóvel.</p>
+        {summary}
+        <p>Guarde a referência para qualquer alteração ou cancelamento.</p>
+        <code>{reference}</code>
+        <p>Para falar connosco, ligue <Telephone />.</p>
+        <a className={styles.primary} href="../">Voltar à Furna</a>
+      </div>
+    </section>
+  );
+
+  return (
+    <section className={styles.page} id="reservas" aria-labelledby="booking-title">
+      <div className={styles.intro}>
+        <div>
+          <p className={styles.kicker}>Sala interior · 1 hora</p>
+          <h1 tabIndex={-1} id="booking-title" ref={heading}>{contacts ? 'Os seus contactos' : 'Reservar mesa'}</h1>
+        </div>
+        <p>Terça a domingo · Hora dos Açores<br />12:00–15:00 &nbsp; / &nbsp; 19:00–22:00</p>
+      </div>
+
+      {!api ? <p className={styles.notice}>As reservas online estão indisponíveis. Para reservar, ligue <Telephone />.</p> : <>
+        {error && <p ref={notice} className={styles.notice} role="alert" tabIndex={-1}>{error} Para ajuda, ligue <Telephone />.</p>}
+        <div className={styles.layout}>
+          {!contacts && <div className={styles.options}>
+            <div className={styles.dateHead}>
+              <h2>Dia da visita</h2>
+              <input type="date" aria-label="Data da reserva" min={today} value={date}
+                onChange={event => changeDay(event.target.value)} />
+            </div>
+            <div className={styles.days} role="group" aria-label="Próximos sete dias">
+              {today && Array.from({ length: 7 }, (_, index) => {
+                const value = nextDay(today, index), day = dayOf(value), isClosed = closed(value);
+                return <button type="button" key={value} disabled={isClosed} aria-pressed={date === value}
+                  aria-label={longDate.format(day) + (isClosed ? ', encerrado' : '')}
+                  onClick={() => changeDay(value)}>
+                  <span>{index === 0 ? 'Hoje' : week[day.getUTCDay()]}</span>
+                  <strong>{day.getUTCDate()}</strong>
+                  <span>{months[day.getUTCMonth()]}</span>
+                </button>;
+              })}
+            </div>
+            <h2>Horário</h2>
+            <div role="status" className={styles.availability}>
+              {!date && today ? 'Escolha a data da visita.'
+                : date && date < today ? 'Escolha uma data a partir de hoje.'
+                : date && closed(date) ? 'Encerramos à segunda-feira. Escolha outro dia.'
+                : availability === 'loading' ? 'A consultar as mesas disponíveis…'
+                : availability === 'error' ? <>Não foi possível consultar os horários. <button type="button" onClick={() => changeDay(date, true)}>Tentar novamente</button></>
+                : !available(period) ? <>Não há horários para {peopleLabel} neste dia. <button type="button" onClick={() => {
+                  const next = nextDay(date);
+                  changeDay(closed(next) ? nextDay(next) : next);
+                }}>Ver próximo dia de abertura</button></>
+                : null}
+            </div>
+            {canChoose && available(period) && <>
+              <div role="group" aria-label="Serviço" className={styles.services}>
+                {services.map(item => (
+                  <button type="button" key={item} aria-pressed={period === item} disabled={!available(item)}
+                    onClick={() => { if (period !== item) { setService(item); setTime(''); setError(''); } }}>
+                    <ServiceIcon service={item} />{item}
+                  </button>
+                ))}
+              </div>
+              <div className={styles.times} role="group" aria-label={`Horas disponíveis para ${peopleLabel}`}>
+                {slots.filter(slot => serviceOf(slot.time) === period).map(slot => {
+                  const full = slot.seats < people;
+                  return <button key={slot.time} type="button" aria-pressed={time === slot.time} disabled={full}
+                    onClick={() => { setService(period); setTime(slot.time); setError(''); }}>
+                    <strong>{slot.time}</strong>
+                    <span>{full ? 'Sem vagas' : `${slot.tables} ${slot.tables === 1 ? 'mesa' : 'mesas'}`}</span>
+                  </button>;
+                })}
+              </div>
+            </>}
+          </div>}
+
+          <form id="furna-contacts" className={styles.contacts} ref={form} onSubmit={sendRequest} hidden={!contacts}>
+            <fieldset disabled={sending || !contacts}>
+              <legend>Onde podemos confirmar a reserva?</legend>
+              <label>Nome<input required name="name" autoComplete="name" maxLength={120} /></label>
+              <label>Telemóvel<input required type="tel" name="phone" autoComplete="tel" maxLength={30} /></label>
+              <label>Email<input required type="email" name="email" autoComplete="email" maxLength={254} /></label>
+              <label>Mensagem para a equipa (opcional)
+                <textarea name="message" rows={3} maxLength={2000} placeholder="Alergias, intolerâncias ou outras informações úteis" />
+              </label>
+              <p>Usamos os seus contactos para tratar deste pedido. Partilhe apenas as informações necessárias.</p>
+            </fieldset>
+          </form>
+
+          <div className={styles.side}>
+            {!contacts && <div className={styles.party}>
+              <h2>Quem vem?</h2>
+              {(Object.keys(guests) as (keyof Group)[]).map(kind => (
+                <div className={styles.guest} key={kind}>
+                  <span>{guests[kind]}</span>
+                  <button type="button" aria-label={`Diminuir ${guests[kind].toLowerCase()}`}
+                    disabled={group[kind] <= (kind === 'adults' ? 1 : 0)} onClick={() => changeGroup(kind, -1)}>−</button>
+                  <output aria-label={guests[kind]}>{group[kind]}</output>
+                  <button type="button" aria-label={`Aumentar ${guests[kind].toLowerCase()}`}
+                    disabled={people >= 48} onClick={() => changeGroup(kind, 1)}>+</button>
+                </div>
+              ))}
+              <label className={styles.chair}>
+                <input type="checkbox" checked={chair} onChange={event => setChair(event.target.checked)} />
+                Precisamos de cadeira de bebé
+              </label>
+            </div>}
+            <div className={styles.review}>
+              {contacts && <div className={styles.reviewHead}>
+                <h2>O seu pedido</h2>
+                <button type="button" disabled={sending} onClick={editVisit}>Alterar</button>
+              </div>}
+              <div aria-live="polite">{summary}</div>
+              {/* Distinct keys prevent the Continue click from submitting the newly visible form. */}
+              {contacts ? <button key="send" className={styles.primary} type="submit" form="furna-contacts" disabled={sending}>
+                {sending ? 'A enviar o pedido…' : 'Enviar pedido de reserva'}
+              </button> : <button key="continue" className={styles.primary} type="button" disabled={!canChoose || !hasTime}
+                onClick={() => setContacts(true)}>{time ? 'Continuar para contactos' : 'Escolha um horário'}</button>}
+              <p>A reserva depende de confirmação da Furna. A esplanada funciona sem reservas.</p>
+            </div>
+          </div>
+        </div>
+        <p className={styles.help}>Precisa de ajuda? Ligue <Telephone />.</p>
+      </>}
+    </section>
+  );
 }

@@ -1,0 +1,322 @@
+.page {
+  --panel: color-mix(in srgb, var(--acid) 56%, var(--paper));
+  --control: color-mix(in srgb, var(--paper) 42%, white);
+  --selected: var(--accent, var(--ink));
+  --soft: color-mix(in srgb, var(--ink) 78%, var(--paper));
+  --padding: clamp(1.25rem, 2.5vw, 2rem);
+  width: min(90%, 70rem);
+  margin: auto;
+  padding-block: clamp(2rem, 4vw, 3.5rem);
+  font: 400 1.0625rem/1.5 var(--font-text), Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.page :is(h1, h2) {
+  font: 600 clamp(1.65rem, 2.3vw, 2rem)/1.14 var(--font-editorial), Georgia, serif;
+  letter-spacing: -.03em;
+  margin: 0;
+}
+
+.page h1 {
+  font-size: clamp(2.5rem, 4vw, 3.625rem);
+  margin-top: .35rem;
+  scroll-margin-top: 6.5rem;
+  outline: none;
+}
+
+.intro, .dateHead, .reviewHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.intro {
+  align-items: end;
+  margin-bottom: 2rem;
+  padding-bottom: 1.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.intro > p {
+  text-align: right;
+  color: var(--soft);
+  font-size: 1rem;
+}
+
+.kicker {
+  font-size: .875rem;
+  font-weight: 600;
+  letter-spacing: .105em;
+  text-transform: uppercase;
+  color: var(--selected);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(20rem, 1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+}
+
+.page button, .page input, .page textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.page :is(button,a,input,textarea):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.page button {
+  min-height: 2.75rem;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.page button:disabled {
+  cursor: not-allowed;
+  color: color-mix(in srgb, var(--ink) 58%, var(--paper));
+}
+
+.page input:not([type="checkbox"]), .page textarea {
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  padding: .65rem .8rem;
+  min-height: 2.75rem;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.dateHead input[type="date"] {
+  padding: .45rem .7rem;
+  cursor: pointer;
+}
+
+.dateHead input::-webkit-calendar-picker-indicator { cursor: pointer; }
+.days, .times, .services {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: .45rem;
+}
+
+.days { margin: 1rem 0 2.25rem; }
+.days button, .times button, .services button {
+  border: 1px solid var(--line);
+  background: var(--control);
+  border-radius: .5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .15rem;
+  padding: .75rem 0;
+  line-height: 1.25;
+}
+
+.days strong {
+  font: 500 1.6rem/1.18 var(--font-editorial), Georgia, serif;
+  letter-spacing: -.025em;
+}
+
+.days span, .times span { font-size: .875rem; }
+.days button:disabled, .times button:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+.days button:disabled strong { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.services {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1rem 0;
+  gap: 0;
+  padding: .25rem;
+  background: var(--panel);
+  border-radius: .65rem;
+}
+.services button {
+  background: transparent;
+  border: 1px solid transparent;
+  flex-direction: row;
+  gap: .55rem;
+  font-weight: 600;
+  padding-block: .5rem;
+}
+.services button[aria-pressed="true"] {
+  background: var(--control);
+  border-color: var(--line);
+  color: var(--selected);
+}
+
+.times {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .6rem;
+}
+.times strong { font-size: 1.125rem; font-weight: 600; }
+.days button[aria-pressed="true"], .times button[aria-pressed="true"] {
+  background: var(--selected);
+  color: white;
+  border-color: var(--selected);
+}
+
+.availability:not(:empty), .notice {
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-left: 3px solid var(--selected);
+  margin-block: 1rem;
+  scroll-margin-top: 6rem;
+}
+
+.page p a, .availability button, .reviewHead button {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  font-weight: 600;
+  color: var(--selected);
+}
+
+.side {
+  border-radius: 1rem;
+  background: var(--panel);
+  padding: var(--padding);
+  min-width: 0;
+}
+.party h2 { margin-bottom: .65rem; }
+.guest {
+  display: grid;
+  grid-template-columns: 1fr 2.75rem 2.6rem 2.75rem;
+  align-items: center;
+  padding: .45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.guest button {
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--control);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.guest button:disabled { background: transparent; }
+.guest output { text-align: center; font-size: 1.2rem; font-weight: 600; }
+.chair {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  cursor: pointer;
+  padding-block: 1rem;
+  font-size: 1rem;
+}
+.chair input {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+  accent-color: var(--selected);
+}
+
+.summary {
+  margin: 0;
+  padding: 1.15rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 1rem;
+}
+.summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.summary div + div { margin-top: .5rem; }
+.summary dt { color: var(--soft); }
+.summary dd {
+  text-align: right;
+  margin: 0;
+  font-weight: 600;
+}
+.summary dd::first-letter { text-transform: uppercase; }
+.summary dd small { display:block; font-size:.9rem; color:var(--soft); font-weight:400 }
+
+.reviewHead { margin-bottom: 1.2rem; }
+.page .primary {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: .9rem 1rem;
+  border-radius: .5rem;
+  color: white;
+  background: var(--selected);
+  font-weight: 600;
+}
+.page .primary:disabled { background: var(--line); color: var(--ink); }
+.review p, .contacts p {
+  color: var(--soft);
+  font-size: .9375rem;
+  line-height: 1.5;
+  margin-top: 1rem;
+}
+.help { margin-top: 2rem; }
+.contacts fieldset { min-width: 0; border: 0; padding: 0; }
+.contacts legend {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+.contacts label {
+  display: grid;
+  gap: .4rem;
+  font-weight: 600;
+  margin-top: 1rem;
+}
+.contacts label input, .contacts label textarea { font-weight: 400; width: 100%; }
+.contacts textarea { resize: vertical; }
+.contacts textarea::placeholder { color: var(--soft); }
+.receipt { max-width: 36rem; margin: 0 auto; }
+.receipt h1 { margin-bottom: 1rem; }
+.receipt .summary { margin: 1.5rem 0; border-bottom: 1px solid var(--line); }
+.receipt code {
+  display: block;
+  padding: .8rem 1rem;
+  margin: .6rem 0 1.5rem;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  user-select: all;
+  font-size: 1rem;
+}
+.receipt .primary { margin-top: 2rem; }
+
+@media (hover:hover) {
+  .page button:hover:not(:disabled,[aria-pressed="true"]) { border-color: var(--selected); }
+  .page .primary:hover:not(:disabled) { background: var(--ink); text-decoration: none; }
+  .guest button:enabled:hover { background: var(--selected); color: white; }
+  .services button:enabled:hover { color: var(--selected); }
+}
+
+@media (max-width: 55rem) {
+  .page { max-width: 40rem; }
+  .layout { display: flex; flex-direction: column; align-items: stretch; gap: 1.5rem; }
+  .side { display: contents; }
+  .party { order: -1; }
+  .party h2 { margin-bottom: .25rem; }
+  .guest { padding: .3rem 0; }
+  .chair { padding: .75rem 0 0; }
+  .review { background: var(--panel); border-radius: .8rem; padding: 1.25rem; }
+  .review:not(:has(.reviewHead)) .summary { border: 0; padding-top: 0; }
+  .intro { gap: .6rem; margin-bottom: 1.25rem; padding-bottom: 1.25rem; }
+  .intro > p { text-align: left; }
+  .days { margin: .85rem 0 1.5rem; }
+}
+
+@media (max-width: 32rem) {
+  .page { width: 91%; padding-top: 1.5rem; }
+  .days { gap: .2rem; }
+  .days button { padding: .5rem 0; }
+  .days strong { font-size: 1.3rem; }
+  .days span { font-size: .8125rem; }
+  .times { gap: .4rem; }
+  .times button { padding: .55rem 0; }
+  .dateHead { gap: .6rem; }
+  .dateHead input[type="date"] { max-width: 100%; padding-inline: .4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page button { transition: none; }
+}

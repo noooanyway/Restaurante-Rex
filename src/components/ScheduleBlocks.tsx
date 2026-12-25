@@ -1,5 +1,71 @@
 'use client';
-import {useEffect,useState} from 'react';
-type Block={id:string;start:string;end:string;reason:string};
-type Props={call:(path:string,method?:string,data?:object)=>Promise<unknown>;onChanged:()=>Promise<void>;serviceDate:string;setServiceDate:(d:string)=>void};
-export default function ScheduleBlocks({call,onChanged,serviceDate,setServiceDate}:Props){const date=serviceDate,setDate=setServiceDate;const [blocks,setBlocks]=useState<Block[]>([]),[note,setNote]=useState(''),[refresh,setRefresh]=useState(0);useEffect(()=>{if(!date){setBlocks([]);return}let live=true;call(`/admin/blocks?date=${date}`).then(r=>{if(live)setBlocks((r as {blocks:Block[]}).blocks)}).catch(()=>{if(live)setNote('Não foi possível carregar os bloqueios.')});return()=>{live=false}},[date,refresh]);async function change(action:()=>Promise<unknown>){try{await action();await onChanged();setRefresh(x=>x+1);setNote('Alteração guardada.')}catch(e){setNote(e instanceof Error?e.message:'Não foi possível guardar.')}}return <section className="schedule-blocks"><h2>Bloquear horários</h2><p>Usa para encerramentos ou eventos. Não é possível bloquear intervalos com reservas ativas; reagenda-as primeiro.</p><label>Data<input type="date" value={date} onChange={e=>setDate(e.target.value)} /></label>{date&&<><button type="button" onClick={()=>{if(window.confirm("Bloquear o dia inteiro para novos pedidos?"))change(()=>call('/admin/blocks','POST',{date,start:'00:00',end:'23:59',reason:'Encerramento'}))}}>Bloquear dia inteiro</button><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);change(()=>call('/admin/blocks','POST',{date,start:f.get('start'),end:f.get('end'),reason:f.get('reason')}))}}><label>Desde<input type="time" name="start" defaultValue="12:00" required/></label><label>Até<input type="time" name="end" defaultValue="15:00" required/></label><label>Motivo (opcional)<input name="reason" maxLength={200}/></label><button>Bloquear intervalo</button></form><h3>Bloqueios desta data</h3>{blocks.length===0?<p>Sem bloqueios.</p>:blocks.map(b=><div className="block-row" key={b.id}><span>{b.start}–{b.end} {b.reason&&`· ${b.reason}`}</span><button type="button" onClick={()=>{if(window.confirm('Remover este bloqueio?'))change(()=>call('/admin/unblock','POST',{id:b.id}))}}>Desbloquear</button></div>)}</>}<p role="status">{note}</p></section>}
+
+import {useEffect, useState} from 'react';
+type Block = {id: string; start: string; end: string; reason: string};
+type Props = {
+  call: (path: string, method?: string, data?: object) => Promise<unknown>;
+  onChanged: () => Promise<void>; serviceDate: string; version: number;
+};
+
+export default function ScheduleBlocks({call, onChanged, serviceDate: date, version}: Props) {
+  const [blocks, setBlocks] = useState<Block[]>();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [start, setStart] = useState('12:00');
+  const [end, setEnd] = useState('15:00');
+  const day = new Date(date + 'T12:00:00Z').toLocaleDateString('pt-PT');
+  useEffect(() => {setNote('');}, [date]);
+  useEffect(() => {
+    let live = true;
+    setBlocks(undefined);
+    setFailed(false);
+    call('/admin/blocks?date=' + date)
+      .then(r => {if (live) setBlocks((r as {blocks: Block[]}).blocks);})
+      .catch(() => {if (live) setFailed(true);});
+    return () => {live = false;};
+  }, [call, date, version]);
+
+  async function change(action: () => Promise<unknown>) {
+    setBusy(true);
+    setNote('');
+    try {
+      await action();
+      try {await onChanged(); setNote('Alteração guardada para ' + day + '.');}
+      catch {setNote('Alteração guardada. Atualiza o painel para veres a lista mais recente.');}
+    } catch (error) {setNote(error instanceof Error ? error.message : 'Não foi possível guardar.');}
+    finally {setBusy(false);}
+  }
+  return <section className="staff-blocks">
+    <h2>Bloqueios de horários</h2>
+    <p>Os bloqueios impedem novos pedidos. Se já houver reservas neste período, é preciso reagendá-las primeiro.</p>
+    <form className="staff-form" key={date} onSubmit={e => {
+      e.preventDefault();
+      const reason = new FormData(e.currentTarget).get('reason');
+      if (window.confirm(`Bloquear o dia ${day} das ${start} às ${end}?`))
+        void change(() => call('/admin/blocks','POST',{date,start,end,reason}));
+    }}>
+      <div className="staff-actions staff-wide">
+        {[['Almoço', '12:00', '15:00'], ['Jantar', '19:00', '22:00'], ['Dia inteiro', '00:00', '23:59']].map(([label, from, to]) =>
+          <button className="staff-outline" type="button" key={label} aria-pressed={start === from && end === to}
+            onClick={() => {setStart(from); setEnd(to);}}>{label}</button>)}
+      </div>
+      <label>Desde<input type="time" value={start} onChange={e => setStart(e.target.value)} required /></label>
+      <label>Até<input type="time" value={end} onChange={e => setEnd(e.target.value)} required /></label>
+      <label>Motivo (opcional)<input name="reason" maxLength={200} /></label>
+      <button disabled={busy || !blocks || start >= end}>Bloquear período</button>
+      {start >= end && <p className="staff-wide">A hora de fim tem de ser posterior à hora de início.</p>}
+    </form>
+    <p role="status">{note}</p>
+    <h3>Bloqueios em {day}</h3>
+    {failed ? <p role="alert">Não foi possível carregar os bloqueios. Atualiza o painel.</p>
+      : !blocks ? <p>A carregar…</p> : blocks.length === 0 ? <p>Sem bloqueios.</p> :
+        blocks.map(b => <div className="block-row" key={b.id}>
+          <span>{b.start} – {b.end} {b.reason && `· ${b.reason}`}</span>
+          <button className="staff-outline" disabled={busy} onClick={() => {
+            if (window.confirm(`Desbloquear ${day}, das ${b.start} às ${b.end}?`))
+              void change(() => call('/admin/unblock','POST',{id:b.id}));
+          }}>Desbloquear</button>
+        </div>)}
+  </section>;
+}
