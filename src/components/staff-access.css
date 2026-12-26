@@ -1,0 +1,24 @@
+.device-entry { display:grid; gap:12px; min-width:0 }
+.login-form form + .device-entry { border-top:1px solid var(--line); padding-top:20px; margin-top:24px; gap:6px }
+.staff-person { font-size:.95rem; font-weight:600; padding:5px 12px }
+.access-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr); gap:clamp(20px,4vw,56px); max-width:1080px; align-items:start }
+.access-card { display:grid; gap:19px; background:white; padding:clamp(18px,3vw,34px); border-radius:16px; border:1px solid var(--line); min-width:0; grid-template-columns:minmax(0,1fr) }
+.access-card form,.access-copy { display:flex; flex-wrap:wrap; gap:12px; align-items:end }
+.access-card form label,.access-copy input { flex:1 1 14rem }
+.access-heading,.access-person { display:flex; align-items:center; gap:12px }
+.access-heading { border-bottom:1px solid var(--line); padding-bottom:18px }
+.access-person { justify-content:space-between; flex-wrap:wrap }
+.access-person span { border-radius:8px; padding:6px 11px; font-size:.9rem; color:var(--accent); background:var(--acid); font-weight:600 }
+.access-card :is(.staff-success,.admin-alert) { margin:0 }
+.access-code { background:var(--acid); padding:14px; text-align:center; font-size:2rem; font-weight:650; letter-spacing:.1em; line-height:1.2; border-radius:12px }
+.access-help { padding-block:12px }
+.access-help p { margin:8px 0 22px; color:var(--muted) }
+@media (max-width:1080px) {
+ .access-grid { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:600px) {
+ .access-card button { width:100% }
+ .login-form form { gap:14px }
+ .staff-login .login-form { padding:22px }
+ .login-form h1 { margin-bottom:20px }
+}

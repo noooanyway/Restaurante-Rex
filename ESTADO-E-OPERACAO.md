@@ -37,8 +37,23 @@ Na revisão, a última publicação confirmada era 5a9a3e3. A página separada, 
 - Disposição global da sala, partilhada por todas as datas, não uma planta física à escala.
 - Bloqueios de períodos e dia inteiro, recusados se existirem reservas ativas sobrepostas.
 - Histórico a partir da migração 005: alterações de estado, grupo, contactos e mesas. Não reconstrói ações anteriores nem guarda valores anteriores completos.
-- Registo manual de quem contactou e por que meio. Não comprova envio nem identifica automaticamente o operador, porque a conta é partilhada.
-- Chave e código da aplicação de autenticação; sessão de 15 minutos. Credenciais não devem ser partilhadas em conversas.
+- Ao registar um contacto, a equipa escolhe o meio utilizado. O servidor preenche o nome da pessoa convidada. O proprietário indica o nome manualmente. Este registo não comprova o envio de uma mensagem.
+- As sessões duram 15 minutos. Cada pessoa entra com o seu próprio acesso.
+
+## Dar acesso a uma pessoa da equipa
+
+1. Entra em [Gestão](https://noooanyway.github.io/Restaurante-Rex/gestao/) com a tua chave e o código da tua aplicação. Guarda ambos só para ti.
+2. Em **Definições → Acessos**, escreve o nome da pessoa e escolhe **Criar convite**. No telemóvel, abre primeiro **Menu**.
+3. Escolhe **Copiar ligação** e envia-a em privado à pessoa certa. A ligação só aparece quando a crias. O convite tem de ser concluído nos 30 minutos seguintes, incluindo a tua aprovação. Se perderes a ligação, cancela o convite e cria outro.
+4. A pessoa abre a ligação no navegador habitual do seu próprio dispositivo, escolhe **Criar chave de acesso** e segue as instruções do dispositivo. Deve usar a conta pessoal, evitando perfis ou cofres de palavras-passe partilhados.
+5. Escolhe **Verificar convite**. Pede à pessoa que leia o número de seis algarismos pessoalmente ou por telefone. Compara com o que vês. Se coincidir, escolhe **Autorizar acesso** e confirma. Se for diferente ou a pessoa não tiver feito o registo, cancela o convite.
+6. A partir daí, a pessoa entra em **Gestão → Entrar com o dispositivo** e confirma a identidade no dispositivo. Já não precisa da ligação. Para terminar o turno, usa **Sair**.
+
+A equipa pode consultar dados de clientes, gerir reservas e contactos, organizar mesas e bloquear horários. A gestão dos acessos, da capacidade da sala e dos emails fica reservada ao proprietário. O acesso ao painel não dá acesso às contas Gmail, GitHub ou Cloudflare.
+
+**Perda de dispositivo ou saída da equipa.** Em **Acessos**, escolhe **Revogar acesso**. Os pedidos seguintes deixam de ser aceites, incluindo os de sessões abertas. Os dados já apresentados no ecrã podem continuar visíveis até à atualização ou ao fim da sessão. Para substituir a pessoa, cria um novo convite.
+
+**Manutenção técnica.** Aplica `cloudflare/migration-007.sql` antes de publicar o Worker numa base nova e corre `node cloudflare/test-staff-access.mjs` para validar as permissões localmente. As chaves de acesso estão associadas a `noooanyway.github.io`. Todos os projetos publicados nessa origem têm de ser de confiança. Ao mudar de domínio, planeia novo registo. Ao restaurar uma cópia antiga da D1, revê o acesso da equipa antes de reabrir o painel para evitar repor uma autorização revogada.
 
 ## Rotina diária com Gmail
 
@@ -83,7 +98,7 @@ Usar apenas dados fictícios, nome TESTE, e cancelar os pedidos no fim.
 
 - Emails e avisos automáticos, fornecedor de envio e eventual domínio.
 - Cópia remota independente do computador, alertas de falha e recuperação em novo equipamento.
-- Contas individuais e substituição do sistema de autenticação atual.
+- Mais de uma pessoa convidada em simultâneo e histórico de autoria de todas as operações.
 - Fotografias finais, redes sociais, identidade detalhada, planta com portas e circulação e restantes conteúdos dependentes do restaurante.
 
 ## Cópias atuais e recuperação
@@ -95,7 +110,7 @@ A cifra depende do perfil Windows. Perder o computador/perfil pode tornar estas 
 ## Em caso de problema
 
 - Se não aparecer um pedido, rever data, filtros, referência e atualizar o painel antes de o criar de novo.
-- Se a sessão expirar, entrar novamente com chave e código atual.
+- Se a sessão expirar, voltar a entrar com o método da própria conta.
 - Se a disponibilidade falhar, usar o telefone; não assumir que a mesa está livre.
 - Se for necessário interromper pedidos públicos, um responsável técnico deve publicar ENABLE_PUBLIC_BOOKINGS=false no Worker e confirmar HTTP 503 no endpoint público. O painel permanece separado dessa opção. Avisar a equipa para continuar por telefone.
 - GitHub Pages publica o frontend; npx wrangler deploy publica o backend. Um Push origin, sozinho, não atualiza o Worker.

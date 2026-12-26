@@ -1,4 +1,5 @@
-import { issueAdminSession, validAdminSession } from './admin-auth.mjs';
+import { issueAdminSession, adminIdentity } from './admin-auth.mjs';
+import { canManage, manageAccess, passkey } from './staff-access.mjs';
 import { deliveryError, sendNotification } from './email.mjs';
 // ADMIN_TOKEN is configured as a Cloudflare secret, never in this file.
 const origin = 'https://noooanyway.github.io';
@@ -78,7 +79,17 @@ export default {
   if(typeof data.password!=='string'||data.password.length>512||!await sameSecret(data.password,env.ADMIN_TOKEN))return send(401,{error:'Credenciais inválidas.'});
   const session=await issueAdminSession(env,data.code);if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,expiresIn:900});
  }
- if(!await validAdminSession(env,request.headers.get('Authorization')?.replace(/^Bearer /,'')))return send(401,{error:'Sessão inválida ou expirada. Entre novamente.'});
+ if(path.startsWith('/admin/passkey/')){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  return passkey(request,env,path,send,requestOrigin,ip);
+ }
+ const identity=await adminIdentity(env,request.headers.get('Authorization')?.replace(/^Bearer /,''));
+ if(!identity)return send(401,{error:'Sessão inválida ou expirada. Entre novamente.'});
+ if(identity.role!=='owner' && !canManage(request.method,path))return send(403,{error:'Função reservada ao proprietário.'});
+ if(path==='/admin/access'||path.startsWith('/admin/access/')){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  return manageAccess(request,env.DB,path,send);
+ }
  if(request.method==='POST'&&path==='/admin/email-test'){
   if(!(await env.ADMIN_LIMIT.limit({key:ip})).success)return send(429,{error:'Aguarde antes de repetir o teste.'});
   try{await sendNotification(env,'test',{});return send(200,{ok:true,message:'Gmail aceitou o envio. Confirme a receção na caixa da Furna.'})}catch(error){return send(502,{error:deliveryError(error)})}
@@ -129,7 +140,7 @@ export default {
  const r=await env.DB.prepare(sql).bind(d.id,date,d.time,d.time,d.people,date,d.time,d.people,d.children??null,d.babies??null,d.chair===undefined?null:(d.chair?1:0),d.id,date,d.time,d.time,d.children??null,d.babies??null,d.people,d.people).run();if(!r.meta.changes)return send(409,{error:'Reserva indisponível, sem capacidade ou total incompatível com crianças e bebés.'});return send(200,{ok:true});
  }
  if(request.method==='GET'&&path==='/admin/history'){const id=new URL(request.url).searchParams.get('id')||'';if(!/^[0-9a-f-]{36}$/i.test(id))return send(400,{error:'Reserva inválida.'});const r=await env.DB.prepare('SELECT action,actor,created_at FROM reservation_history WHERE reservation_id=? ORDER BY id DESC LIMIT 100').bind(id).all();return send(200,{history:r.results});}
- if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=?').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
+ if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json();if(identity.role==='manager')d.actor=identity.name}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=?').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
  if(request.method==='GET'&&path==='/admin/blocks'){const date=new URL(request.url).searchParams.get('date')||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return send(400,{error:'Data inválida.'});const rows=await env.DB.prepare('SELECT id,date,start,end,reason FROM schedule_blocks WHERE date=? ORDER BY start').bind(date).all();return send(200,{blocks:rows.results});}
  if(request.method==='POST'&&path==='/admin/blocks'){let d;try{d=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}const date=typeof d.date==='string'?d.date:'',day=new Date(date+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(day.getTime())||day.toISOString().slice(0,10)!==date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.end)||d.start>=d.end||typeof d.reason!=='string'||d.reason.length>200)return send(400,{error:'Data, horas ou motivo inválidos.'});
   const sql="INSERT INTO schedule_blocks(id,date,start,end,reason) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM reservations r WHERE r.date=? AND (r.status='approved' OR (r.status='pending' AND (r.expires_at IS NULL OR r.expires_at>unixepoch()))) AND r.time < ? AND substr(time(r.time,'+60 minutes'),1,5) > ?)";const id=crypto.randomUUID();const r=await env.DB.prepare(sql).bind(id,date,d.start,d.end,d.reason,date,d.end,d.start).run();if(!r.meta.changes)return send(409,{error:'Existem reservas neste intervalo. Reagenda-as primeiro.'});return send(201,{id});}
@@ -179,7 +190,7 @@ export default {
   ORDER BY id DESC LIMIT 100`),
   env.DB.prepare('SELECT count(*) AS total FROM reservations')
  ]);
- return send(200,{bookings:bookings.results,tables:tables.results,deliveryFailures:delivery.results,
+ return send(200,{bookings:bookings.results,tables:tables.results,deliveryFailures:identity.role==='owner'?delivery.results:[],
   truncated:id===null && bookings.results.length<count.results[0].total});
 }};
 

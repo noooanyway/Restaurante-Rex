@@ -12,22 +12,24 @@ import FloorPlan from './FloorPlan';
 import TableAgenda from './TableAgenda';
 import ScheduleBlocks from './ScheduleBlocks';
 import { clock, displayDate, message, shift, today, type Booking, type Call, type Snapshot } from './staff';
+import { DeviceEntry, OwnerAccess } from './StaffAccess';
 import './admin.css';
+import './staff-access.css';
 
 const api = process.env.NEXT_PUBLIC_BOOKING_API || 'https://furna-reservas.badduckstudio.workers.dev';
 
 const views = {
   service: 'Serviço do dia', pending: 'Por aprovar', contact: 'Por contactar', all: 'Todas as reservas',
-  agenda: 'Agenda por mesa', floor: 'Planta da sala', blocks: 'Bloqueios', settings: 'Mesas e lugares', emails: 'Emails',
+  agenda: 'Agenda por mesa', floor: 'Planta da sala', blocks: 'Bloqueios', settings: 'Mesas e lugares', emails: 'Emails', access: 'Acessos',
 };
 type View = keyof typeof views;
 const groups: {name:string; entries:View[]}[] = [
   {name:'Reservas', entries:['service','pending','contact','all']},
   {name:'Sala', entries:['agenda','floor','blocks']},
-  {name:'Definições', entries:['settings','emails']},
+  {name:'Definições', entries:['settings','emails','access']},
 ];
 const isList = (view: View): view is ListView => ['service','pending','contact','all'].includes(view);
-async function request(path: string, method: string, data?: object, session?: string, expire?: () => void) {
+async function request(path: string, method = 'GET', data?: object, session?: string, expire?: () => void) {
   const response = await fetch(api + path, {
     signal: AbortSignal.timeout(20000),
     method, cache: 'no-store',
@@ -42,10 +44,19 @@ async function request(path: string, method: string, data?: object, session?: st
 
 export default function Admin() {
   const [session, setSession] = useState('');
+  const [manager, setManager] = useState<string>();
+  const [invitation, setInvitation] = useState('');
+  useEffect(()=>{
+    const match = /^#convite=(.*)$/.exec(window.location.hash);
+    if (!match) return;
+    window.history.replaceState(window.history.state,'',window.location.pathname);
+    setInvitation(match[1] || 'invalid');
+  },[]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const logout = useCallback((expired = false) => {
     setSession('');
+    setManager(undefined);
     setError(expired ? 'A sessão expirou. Volta a entrar para continuar.' : '');
   }, []);
 
@@ -61,7 +72,7 @@ export default function Admin() {
     finally { setBusy(false); }
   }
 
-  if (session) return <Dashboard session={session} logout={logout} />;
+  if (session) return <Dashboard session={session} manager={manager} logout={logout} />;
 
   return <main className="admin-page staff-login">
     <section className="login-card">
@@ -71,23 +82,26 @@ export default function Admin() {
         <p>Santo António · Pico, Açores</p>
       </div>
       <div className="login-form">
-        <span className="staff-eyebrow">Área da equipa</span>
-        <h1>Gestão de reservas</h1>
-        <form onSubmit={login}>
+        <span className="staff-eyebrow">{invitation?'Convite da Furna':'Proprietário'}</span>
+        <h1>{invitation?'Acesso à equipa':'Gestão de reservas'}</h1>
+        {!invitation && <form onSubmit={login}>
           <label>Chave de acesso<input type="password" name="password" autoComplete="current-password" required /></label>
           <label>Código da aplicação<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required />
             <small>Usa o código atual da aplicação de autenticação.</small>
           </label>
-          {error && <p role="alert" className="admin-alert">{error}</p>}
           <button disabled={busy}>{busy ? 'A entrar…' : 'Entrar no painel'}<Icon name="arrow"/></button>
-        </form>
+        </form>}
+        <DeviceEntry call={request} invitation={invitation} busy={busy} setBusy={setBusy} report={setError}
+          close={()=>{setInvitation('');setError('');}}
+          enter={user=>{setManager(user.name);setSession(user.session);setInvitation('');}}/>
+        {error && <p role="alert" className="admin-alert">{error}</p>}
         <a className="staff-link" href="../">Voltar ao site</a>
       </div>
     </section>
   </main>;
 }
 
-function Dashboard({session, logout}: {session:string; logout:(expired?:boolean)=>void}) {
+function Dashboard({session, manager, logout}: {session:string; manager?:string; logout:(expired?:boolean)=>void}) {
   const [view, setView] = useState<View>('service');
   const [date, setDate] = useState(today);
   const [query, setQuery] = useState('');
@@ -210,11 +224,12 @@ function Dashboard({session, logout}: {session:string; logout:(expired?:boolean)
   }
   const menu = <>
     <nav aria-label="Gestão" className="staff-nav">
-      {groups.map(group=><div key={group.name}>
+      {groups.filter(group=>!manager || !group.entries.includes('access')).map(group=><div key={group.name}>
         <span>{group.name}</span>{group.entries.map(navItem)}
       </div>)}
     </nav>
     <div className="sidebar-bottom">
+      {manager && <p className="staff-person">{manager}</p>}
       <button onClick={()=>setDialog('guide')}><StaffIcon name="help"/>Guia rápido</button>
       <button onClick={()=>logout()}><StaffIcon name="exit"/>Sair</button>
     </div>
@@ -263,8 +278,9 @@ function Dashboard({session, logout}: {session:string; logout:(expired?:boolean)
           {view==='agenda' && <TableAgenda bookings={bookings} tables={tables} date={date} call={call} version={version} onOpen={open}/>}
           {view==='floor' && <FloorPlan call={call} version={version} onAssigned={refresh} serviceDate={date} initial={floorStart} onOpen={open}/>}
           {view==='blocks' && <ScheduleBlocks key={date} call={call} onChanged={refresh} serviceDate={date} version={version}/>}
-          {view==='settings' && <TableSettings tables={tables} busy={busy} save={saveTable}/>}
-          {view==='emails' && <StaffEmails snapshot={snapshot} open={open} call={call} version={version} refresh={refresh}/>}
+          {!manager && view==='settings' && <TableSettings tables={tables} busy={busy} save={saveTable}/>}
+          {!manager && view==='access' && <OwnerAccess call={call} version={version}/>}
+          {!manager && view==='emails' && <StaffEmails snapshot={snapshot} open={open} call={call} version={version} refresh={refresh}/>}
           {view==='service' && <button className="staff-text staff-guide-link" onClick={()=>setDialog('guide')}><StaffIcon name="help" size={18}/>Guia rápido da equipa</button>}
         </>}
       </div>
@@ -277,14 +293,14 @@ function Dashboard({session, logout}: {session:string; logout:(expired?:boolean)
         <button className="staff-outline" onClick={()=>navigate('pending')}>Por aprovar · {taskCounts.pending}</button>
         <p>Abre o pedido, lê as notas e verifica as mesas. Aprova ou recusa. Se precisares de esclarecimentos, liga ao cliente antes de decidir.</p>
         <button className="staff-outline" onClick={()=>navigate('contact')}>Por contactar · {taskCounts.contact}</button>
-        <p>Avisa o cliente por telefone ou email. Escolhe Registar contacto, indica o teu nome e guarda. Não assumas que o cliente recebeu um email automático.</p>
+        <p>Avisa o cliente por telefone ou email. Escolhe Registar contacto, confirma o nome e guarda. Não assumas que o cliente recebeu um email automático.</p>
         <strong>Durante o serviço</strong>
         <p>Para pedidos por telefone, usa Nova reserva. Ao guardar, a mesa fica confirmada. Na Agenda por mesa, consulta as ocupações do dia. Para juntar mesas, abre a Planta da sala, seleciona o grupo, escolhe as mesas e guarda.</p>
         <strong>Ao terminar</strong>
         <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo.</p>
       </div>
     </StaffDialog>}
-    {(dialog==='new'||typeof dialog==='object') && <BookingSheet initial={dialog==='new'?undefined:dialog} date={date} call={call}
+    {(dialog==='new'||typeof dialog==='object') && <BookingSheet actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}
       close={()=>setDialog(undefined)} openFloor={openFloor} saved={saved}/>}
   </main>;
 }

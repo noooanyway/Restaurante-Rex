@@ -7,6 +7,7 @@ import { active, count, displayDate, endTime, message, states, tablesFor, timeZo
 
 type Props = {
   initial?: Booking;
+  actor?: string;
   date: string;
   call: Call;
   close: () => void;
@@ -21,7 +22,7 @@ const titles = {
 };
 type Mode = keyof typeof titles;
 
-export default function BookingSheet({initial, date, call, close, openFloor, saved}: Props) {
+export default function BookingSheet({initial, actor, date, call, close, openFloor, saved}: Props) {
   const [booking, setBooking] = useState(initial);
   const [mode, setMode] = useState<Mode>(booking ? 'details' : 'manual');
   const [error, setError] = useState('');
@@ -119,7 +120,7 @@ export default function BookingSheet({initial, date, call, close, openFloor, sav
         void save('/admin/contacted','POST',{id:b.id, actor:fields.get('actor'),channel:fields.get('channel')},'Contacto registado.');
       }}>
         <p className="staff-wide">Regista apenas um contacto já realizado. Este registo é visível para a equipa.</p>
-        <label>Quem contactou?<input name="actor" placeholder="O teu nome" required maxLength={80}/></label>
+        <label>Quem contactou?<input name="actor" defaultValue={actor} readOnly={!!actor} placeholder="O teu nome" required maxLength={80}/></label>
         <label>Meio de contacto<select name="channel"><option value="telefone">Telefone</option><option value="email">Email</option><option value="outro">Outro</option></select></label>
         <div className="staff-wide sheet-footer">{back}<button disabled={busy}>{busy ? 'A guardar…' : 'Guardar contacto'}</button></div>
       </form>}
