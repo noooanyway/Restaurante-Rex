@@ -13,6 +13,7 @@ import TableAgenda from './TableAgenda';
 import ScheduleBlocks from './ScheduleBlocks';
 import { clock, displayDate, message, shift, today, type Booking, type Call, type Snapshot } from './staff';
 import { DeviceEntry, OwnerAccess } from './StaffAccess';
+import { useShift, type EndReason, type Login, type Shift } from './useShift';
 import './admin.css';
 import './staff-access.css';
 
@@ -32,6 +33,7 @@ const isList = (view: View): view is ListView => ['service','pending','contact',
 async function request(path: string, method = 'GET', data?: object, session?: string, expire?: () => void) {
   const response = await fetch(api + path, {
     signal: AbortSignal.timeout(20000),
+    keepalive: path==='/admin/session/logout',
     method, cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session}` } : {}) },
     body: data ? JSON.stringify(data) : undefined,
@@ -43,8 +45,14 @@ async function request(path: string, method = 'GET', data?: object, session?: st
 }
 
 export default function Admin() {
-  const [session, setSession] = useState('');
-  const [manager, setManager] = useState<string>();
+  const [shift,setShift] = useState<Shift>();
+  const current = useRef('');
+  function enter(data:Login) {
+    current.current = data.session;
+    setShift({...data,started:Date.now()});
+    setInvitation('');
+    setError('');
+  }
   const [invitation, setInvitation] = useState('');
   useEffect(()=>{
     const match = /^#convite=(.*)$/.exec(window.location.hash);
@@ -54,11 +62,21 @@ export default function Admin() {
   },[]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const logout = useCallback((expired = false) => {
-    setSession('');
-    setManager(undefined);
-    setError(expired ? 'A sessão expirou. Volta a entrar para continuar.' : '');
-  }, []);
+  const logout = useCallback((reason:EndReason='exit')=>{
+    if (!shift || current.current!==shift.session) return;
+    current.current = '';
+    setShift(undefined);
+    const notices = {
+      idle:'Painel bloqueado após 30 minutos sem atividade. Volta a entrar para continuar.',
+      limit:'A sessão de 8 horas terminou. Volta a entrar para iniciar outra.',
+      ended:'Esta sessão terminou ou o acesso foi retirado. Volta a entrar para continuar.',
+      exit:'',
+    };
+    setError(notices[reason]);
+    if (reason!=='ended') void request('/admin/session/logout','POST',{},shift.session).catch(()=>{
+      if (reason==='exit' && !current.current) setError('Saíste neste dispositivo. Sem ligação para confirmar o fim da sessão no servidor.');
+    });
+  },[shift]);
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,12 +85,12 @@ export default function Admin() {
     setError('');
     try {
       const data = await request('/admin/login', 'POST', { password: form.get('password'), code: form.get('code') });
-      setSession(data.session);
+      enter(data);
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
 
-  if (session) return <Dashboard session={session} manager={manager} logout={logout} />;
+  if (shift) return <Dashboard shift={shift} logout={logout} />;
 
   return <main className="admin-page staff-login">
     <section className="login-card">
@@ -93,7 +111,7 @@ export default function Admin() {
         </form>}
         <DeviceEntry call={request} invitation={invitation} busy={busy} setBusy={setBusy} report={setError}
           close={()=>{setInvitation('');setError('');}}
-          enter={user=>{setManager(user.name);setSession(user.session);setInvitation('');}}/>
+          enter={enter}/>
         {error && <p role="alert" className="admin-alert">{error}</p>}
         <a className="staff-link" href="../">Voltar ao site</a>
       </div>
@@ -101,7 +119,8 @@ export default function Admin() {
   </main>;
 }
 
-function Dashboard({session, manager, logout}: {session:string; manager?:string; logout:(expired?:boolean)=>void}) {
+function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:EndReason)=>void}) {
+  const {session,name:manager} = sessionInfo;
   const [view, setView] = useState<View>('service');
   const [date, setDate] = useState(today);
   const [query, setQuery] = useState('');
@@ -111,12 +130,12 @@ function Dashboard({session, manager, logout}: {session:string; manager?:string;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [expiring, setExpiring] = useState(false);
   const [dialog, setDialog] = useState<'menu'|'guide'|'new'|Booking>();
   const [floorStart, setFloorStart] = useState<{time:string; id:string}>();
   const latest = useRef(0);
   const call: Call = useCallback((path,method='GET',data) =>
-    request(path,method,data,session,()=>logout(true)),[session,logout]);
+    request(path,method,data,session,()=>logout('ended')),[session,logout]);
+  const warning = useShift(sessionInfo,call,logout);
 
   const load = useCallback(async (day: string, silent = false) => {
     const sequence = ++latest.current;
@@ -142,10 +161,7 @@ function Dashboard({session, manager, logout}: {session:string; manager?:string;
 
   useEffect(() => {
     void reload(today());
-    const warning = window.setTimeout(()=>setExpiring(true), 780000);
-    const expiry = window.setTimeout(()=>logout(true), 900000);
-    return () => { clearTimeout(warning); clearTimeout(expiry); };
-  },[reload,logout]);
+  },[reload]);
 
   // A background read must never reset forms or overwrite a newer action.
   useEffect(() => {
@@ -268,7 +284,7 @@ function Dashboard({session, manager, logout}: {session:string; manager?:string;
             </div>
           </div>}
         </div>
-        {expiring && <p className="staff-notice">A sessão termina em menos de dois minutos. Guarda as alterações antes de voltar a entrar.</p>}
+        {warning && <p role="alert" className="staff-notice shift-warning">{warning}</p>}
         {busy && <p role="status" className="staff-loading">A atualizar…</p>}
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
@@ -297,7 +313,7 @@ function Dashboard({session, manager, logout}: {session:string; manager?:string;
         <strong>Durante o serviço</strong>
         <p>Para pedidos por telefone, usa Nova reserva. Ao guardar, a mesa fica confirmada. Na Agenda por mesa, consulta as ocupações do dia. Para juntar mesas, abre a Planta da sala, seleciona o grupo, escolhe as mesas e guarda.</p>
         <strong>Ao terminar</strong>
-        <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo.</p>
+        <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade.</p>
       </div>
     </StaffDialog>}
     {(dialog==='new'||typeof dialog==='object') && <BookingSheet actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}

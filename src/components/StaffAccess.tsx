@@ -3,8 +3,9 @@ import { browserSupportsWebAuthn, startAuthentication, startRegistration } from 
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { message, timeZone, type Call } from './staff';
 import StaffIcon from './StaffIcon';
+import SessionList from './SessionList';
 
-type Manager = { session:string; name:string };
+type Manager = { session:string; name:string; expiresIn:number; idleSeconds:number };
 type Access = {
   id:string; name:string; state:'invited'|'pending'|'active';
   expires_at:number|null; last_login:number|null; verification:string|null;
@@ -140,7 +141,9 @@ export function OwnerAccess({call,version}:{call:Call;version:number}) {
 
   const active = access?.state==='active';
   const revoke = active?'Revogar acesso':'Cancelar convite';
-  return <section className="access-grid">
+  return <>
+    <SessionList call={call} version={version} account={active?access.id:undefined}/>
+    <section className="access-grid">
     <div className="access-card">
       <div className="access-heading"><StaffIcon name="access" size={26}/><h2>Gestão de reservas</h2></div>
       {error && <p className="admin-alert" role="alert">{error}</p>}
@@ -174,7 +177,7 @@ export function OwnerAccess({call,version}:{call:Call;version:number}) {
         {access.expires_at && <small>Válido até {formatTime(access.expires_at)} · Açores</small>}
         {active && <>
           <p>Para iniciar sessão, {access.name} só tem de escolher <strong>Entrar com o dispositivo</strong> na página de gestão.</p>
-          <small>{access.last_login?'Última entrada em '+formatTime(access.last_login)+' · Açores':'Ainda sem entradas registadas.'}</small>
+          <small>Para desligar apenas um dispositivo, escolhe Terminar sessão na lista acima.</small>
         </>}
         <div className="staff-actions">
           {access.state==='invited' && <button disabled={busy} onClick={()=>setReload(n=>n+1)}><StaffIcon name="refresh"/>Verificar convite</button>}
@@ -197,5 +200,6 @@ export function OwnerAccess({call,version}:{call:Call;version:number}) {
       <h3>Dispositivo perdido ou troca de pessoa</h3>
       <p>Revoga o acesso e cria outro convite. A tua chave e o código da aplicação continuam só contigo.</p>
     </aside>
-  </section>;
+    </section>
+  </>;
 }

@@ -1,30 +1,14 @@
 // Node 22.13+. In-memory D1 adapter and synthetic messages only.
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { createTestD1 } from './test-d1.mjs';
 import { TOTP, Secret } from 'otpauth';
 import { issueAdminSession } from './admin-auth.mjs';
 import worker, { processOutbox } from './worker.mjs';
 
-const db = new DatabaseSync(':memory:');
-for (const file of ['schema.sql', 'migration-002.sql', 'migration-003.sql', 'migration-005.sql', 'migration-006.sql']) {
-  db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
-}
+const { db, DB } = createTestD1();
 const secret = new Secret();
 const env = {
-  DB: {
-    prepare(sql) {
-      const statement = db.prepare(sql);
-      let args = [];
-      return {
-        bind(...params) { args = params; return this; },
-        run() { return {meta:statement.run(...args)}; },
-        first() { return statement.get(...args) ?? null; },
-        all() { return {results:statement.all(...args)}; },
-      };
-    },
-    batch(queries) { return queries.map(query => query.all()); },
-  },
+  DB,
   ADMIN_LIMIT:{limit:async () => ({success:true})},
   ADMIN_TOTP_SECRET:secret.base32, ADMIN_SESSION_SECRET:crypto.randomUUID(),
   ENABLE_EMAILS:'true', EMAIL_PROVIDER:'gmail', RESTAURANT_EMAIL:'furna.restaurante00@gmail.com',

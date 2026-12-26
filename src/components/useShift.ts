@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import type { Call } from './staff';
+
+export type Login = { session:string; expiresIn:number; idleSeconds:number; name?:string };
+export type Shift = Login & { started:number };
+export type EndReason = 'exit'|'idle'|'limit'|'ended';
+type Check = {remaining:number;idleRemaining:number};
+
+// Keep the signed credential only in the open page. The server independently
+// enforces both limits, even if the browser suspends timers or loses connectivity.
+export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>void) {
+  const [warning,setWarning] = useState('');
+  const [offline,setOffline] = useState(false);
+  useEffect(()=>{
+    const idleMs = (shift.idleSeconds ?? 1800)*1000;
+    let absoluteEnd = shift.started+shift.expiresIn*1000;
+    let lastInput = shift.started;
+    let idleEnd = lastInput+idleMs;
+    let reported = lastInput;
+    let lastCheck = shift.started;
+    let checking = false;
+    let stopped = false;
+    let alarm:number;
+
+    function inspect() {
+      if (stopped) return false;
+      const now = Date.now();
+      const left = Math.min(absoluteEnd,idleEnd)-now;
+      window.clearTimeout(alarm);
+      if (left<=0) {
+        stopped = true;
+        logout(absoluteEnd<=idleEnd?'limit':'idle');
+        return false;
+      }
+      const warn = left<=120000;
+      setWarning(!warn ? '' : absoluteEnd<=idleEnd
+        ? 'A sessão de 8 horas termina em menos de dois minutos. Guarda as alterações.'
+        : 'O painel vai bloquear por inatividade em menos de dois minutos. Interage com o painel para continuar.');
+      alarm = window.setTimeout(inspect,warn?left:left-120000);
+      return true;
+    }
+    async function check(flush=false) {
+      if (!inspect() || checking || (document.hidden && !flush)) return;
+      const now = Date.now();
+      const input = lastInput;
+      const activityAge = input>reported ? Math.max(0,Math.floor((now-input)/1000)) : null;
+      checking = true;
+      lastCheck = now;
+      try {
+        const data = await call('/admin/session/check','POST',{activityAge}) as Check;
+        if (stopped) return;
+        if (!Number.isFinite(data.remaining) || !Number.isFinite(data.idleRemaining)) {
+          setOffline(true);
+          return;
+        }
+        reported = input;
+        absoluteEnd = Math.min(absoluteEnd,now+data.remaining*1000);
+        if (lastInput===input) idleEnd = Math.min(idleEnd,now+data.idleRemaining*1000);
+        setOffline(false);
+        inspect();
+      } catch {
+        if (!stopped) setOffline(true);
+      } finally { checking=false; }
+    }
+    function interact(event:Event) {
+      if (document.hidden || !event.isTrusted) return;
+      const now = Date.now();
+      if (now>=Math.min(absoluteEnd,idleEnd)) {
+        event.stopImmediatePropagation();
+        inspect();
+        return;
+      }
+      if (now===lastInput) return;
+      const wasIdle = now-lastInput>60000;
+      lastInput = now;
+      idleEnd = now+idleMs;
+      inspect();
+      if (wasIdle || now-lastCheck>=30000) void check();
+    }
+    function resume() {
+      if (!document.hidden) void check();
+      else if (lastInput>reported) void check(true);
+    }
+    function leave() {
+      if (!stopped) { stopped=true; logout('exit'); }
+    }
+
+    const events = ['keydown','pointerdown','wheel','touchstart','input','click'];
+    for (const name of events) window.addEventListener(name,interact,{capture:true,passive:true});
+    document.addEventListener('visibilitychange',resume);
+    window.addEventListener('online',resume);
+    window.addEventListener('pagehide',leave);
+    const poll = window.setInterval(()=>void check(),30000);
+    inspect();
+    return ()=>{
+      stopped=true;
+      window.clearTimeout(alarm);
+      window.clearInterval(poll);
+      for (const name of events) window.removeEventListener(name,interact,true);
+      document.removeEventListener('visibilitychange',resume);
+      window.removeEventListener('online',resume);
+      window.removeEventListener('pagehide',leave);
+    };
+  },[shift,call,logout]);
+  return warning || (offline?'Sem ligação ao servidor. A verificar a sessão assim que a ligação voltar.':'');
+}

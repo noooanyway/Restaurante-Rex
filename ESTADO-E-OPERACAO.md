@@ -38,7 +38,18 @@ Na revisão, a última publicação confirmada era 5a9a3e3. A página separada, 
 - Bloqueios de períodos e dia inteiro, recusados se existirem reservas ativas sobrepostas.
 - Histórico a partir da migração 005: alterações de estado, grupo, contactos e mesas. Não reconstrói ações anteriores nem guarda valores anteriores completos.
 - Ao registar um contacto, a equipa escolhe o meio utilizado. O servidor preenche o nome da pessoa convidada. O proprietário indica o nome manualmente. Este registo não comprova o envio de uma mensagem.
-- As sessões duram 15 minutos. Cada pessoa entra com o seu próprio acesso.
+- Cada pessoa entra com o seu próprio acesso. A sessão dura até 8 horas e o painel bloqueia após 30 minutos sem interação. Os dois limites aplicam-se ao proprietário e à equipa.
+
+## Ver quem está ligado ou terminar uma sessão
+
+1. Como proprietário, abre **Definições → Acessos → Sessões**. No telemóvel, abre primeiro **Menu**.
+2. Confere o nome, a última entrada, o navegador, o sistema e a hora de início de cada sessão. As horas são dos Açores. A última entrada mantém-se mesmo depois de a pessoa sair.
+3. Escolhe **Terminar sessão** na linha do dispositivo pretendido e confirma. A próxima operação já será recusada. Um painel visível e ligado à Internet verifica o acesso a cada 30 segundos. Um dispositivo suspenso ou sem rede só recebe a informação quando voltar a comunicar.
+4. A pessoa pode voltar a entrar com a chave habitual. Para impedir novas entradas por parte do gestor, escolhe **Revogar acesso**. Para sair da tua sessão atual, usa **Sair**.
+
+**Online** indica que o painel comunicou nos últimos 75 segundos. **Sem sinal recente** pode indicar um separador em segundo plano ou um dispositivo sem rede. A lista atualiza a cada 30 segundos e também por **Atualizar sessões**. A atividade corresponde à última interação comunicada, como um toque, um clique, uma tecla ou o uso da roda do rato. A atualização automática da agenda não prolonga a sessão.
+
+O painel avisa quando faltam dois minutos para o bloqueio ou fim da sessão. Guarda as alterações antes de sair. Depois de bloquear é preciso autenticar de novo. A credencial fica apenas em memória. Fechar ou recarregar a página pede nova entrada. Para atualizar os dados durante o turno usa o botão **Atualizar** do painel.
 
 ## Dar acesso a uma pessoa da equipa
 
@@ -53,7 +64,7 @@ A equipa pode consultar dados de clientes, gerir reservas e contactos, organizar
 
 **Perda de dispositivo ou saída da equipa.** Em **Acessos**, escolhe **Revogar acesso**. Os pedidos seguintes deixam de ser aceites, incluindo os de sessões abertas. Os dados já apresentados no ecrã podem continuar visíveis até à atualização ou ao fim da sessão. Para substituir a pessoa, cria um novo convite.
 
-**Manutenção técnica.** Aplica `cloudflare/migration-007.sql` antes de publicar o Worker numa base nova e corre `node cloudflare/test-staff-access.mjs` para validar as permissões localmente. As chaves de acesso estão associadas a `noooanyway.github.io`. Todos os projetos publicados nessa origem têm de ser de confiança. Ao mudar de domínio, planeia novo registo. Ao restaurar uma cópia antiga da D1, revê o acesso da equipa antes de reabrir o painel para evitar repor uma autorização revogada.
+**Manutenção técnica.** Depois das migrações anteriores, aplica `cloudflare/migration-007.sql` e `cloudflare/migration-008.sql` antes de publicar o Worker. Corre `node cloudflare/test-staff-access.mjs` e `node cloudflare/test-sessions.mjs` para validar permissões e sessões localmente. As chaves de acesso estão associadas a `noooanyway.github.io`. Todos os projetos publicados nessa origem têm de ser de confiança. Ao mudar de domínio, planeia novo registo. Ao restaurar uma cópia antiga da D1, invalida as sessões restauradas e revê o acesso da equipa antes de reabrir o painel para evitar repor uma autorização revogada.
 
 ## Rotina diária com Gmail
 

@@ -1,4 +1,4 @@
-import { issueAdminSession, adminIdentity } from './admin-auth.mjs';
+import { issueAdminSession, adminIdentity, sessionLimits, sessionRequest } from './admin-auth.mjs';
 import { canManage, manageAccess, passkey } from './staff-access.mjs';
 import { deliveryError, sendNotification } from './email.mjs';
 // ADMIN_TOKEN is configured as a Cloudflare secret, never in this file.
@@ -77,7 +77,7 @@ export default {
   if(requestOrigin!==origin && !(env.ALLOW_LOCAL_TEST==='1'&&allowedOrigin))return send(403,{error:'Origem não autorizada.'});
   let data;try{const body=await request.text();if(body.length>1024)return send(400,{error:'Pedido inválido.'});data=JSON.parse(body)}catch{return send(400,{error:'Pedido inválido.'})}
   if(typeof data.password!=='string'||data.password.length>512||!await sameSecret(data.password,env.ADMIN_TOKEN))return send(401,{error:'Credenciais inválidas.'});
-  const session=await issueAdminSession(env,data.code);if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,expiresIn:900});
+  const session=await issueAdminSession(env,data.code,request.headers.get('User-Agent')||'');if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,...sessionLimits});
  }
  if(path.startsWith('/admin/passkey/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
@@ -85,6 +85,10 @@ export default {
  }
  const identity=await adminIdentity(env,request.headers.get('Authorization')?.replace(/^Bearer /,''));
  if(!identity)return send(401,{error:'Sessão inválida ou expirada. Entre novamente.'});
+ if(path.startsWith('/admin/session/') || path==='/admin/sessions' || path==='/admin/sessions/end'){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  return sessionRequest(request,env.DB,path,identity,send);
+ }
  if(identity.role!=='owner' && !canManage(request.method,path))return send(403,{error:'Função reservada ao proprietário.'});
  if(path==='/admin/access'||path.startsWith('/admin/access/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});

@@ -22,3 +22,23 @@
  .staff-login .login-form { padding:22px }
  .login-form h1 { margin-bottom:20px }
 }
+.sessions { max-width:1080px; background:white; border:1px solid var(--line); border-radius:16px; margin-bottom:28px; padding:clamp(18px,2.8vw,32px) }
+.sessions-top,.session-device,.session-info>div { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between }
+.sessions-top { margin-bottom:18px }
+.session-person { border-top:1px solid var(--line); display:grid; grid-template-columns:minmax(165px, .8fr) minmax(0,2.2fr); align-items:start; gap:20px; padding-block:20px }
+.session-info,.session-identity { display:grid; gap:4px }
+.session-info>div { justify-content:flex-start; gap:5px 12px }
+.session-device+.session-device { border-top:1px solid var(--line); margin-top:16px; padding-top:16px }
+.session-current,.session-state { font-size:.875rem; font-weight:600; color:var(--muted) }
+.session-current { padding:6px 12px; background:var(--paper); border-radius:8px }
+.session-state { display:inline-flex; align-items:center; gap:6px }
+.session-state::before { content:""; background:#97a39f; width:8px; height:8px; border-radius:50% }
+.session-state.online { color:var(--accent) }
+.session-state.online::before { background:#17805b }
+.sessions-note { display:block; border-top:1px solid var(--line); padding-top:14px }
+.shift-warning { position:sticky; top:72px; z-index:5; box-shadow:0 4px 15px #133f3d14 }
+@media (max-width:760px) {
+ .session-person { grid-template-columns:minmax(0,1fr); gap:12px }
+ .session-device { align-items:start; flex-direction:column }
+ .sessions button { width:100% }
+}

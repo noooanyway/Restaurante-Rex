@@ -3,7 +3,7 @@ import {
   generateRegistrationOptions, verifyRegistrationResponse,
   generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { issueManagerSession } from './admin-auth.mjs';
+import { issueManagerSession, sessionLimits } from './admin-auth.mjs';
 
 const encode = text => new TextEncoder().encode(text);
 const digest = async token => base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', encode(token))));
@@ -98,7 +98,7 @@ async function options(db, send, register, data, rpID) {
   return send(200,{options});
 }
 
-async function verify(db, env, send, register, data, origin, rpID) {
+async function verify(db, env, send, register, data, origin, rpID, agent) {
   const response = data.response;
   let client;
   try { client = JSON.parse(new TextDecoder().decode(base64url.decode(response.response.clientDataJSON))); }
@@ -136,10 +136,11 @@ async function verify(db, env, send, register, data, origin, rpID) {
     }});
   } catch { return denied(send); }
   if (!result.verified) return denied(send);
-  const saved = await db.prepare(`UPDATE staff_access SET counter=?,last_login=unixepoch()
+  const saved = await db.prepare(`UPDATE staff_access SET counter=?
     WHERE id=? AND state='active' AND counter=?`).bind(result.authenticationInfo.newCounter,user.id,user.counter).run();
   if (!saved.meta.changes) return denied(send);
-  return send(200,{session:await issueManagerSession(env,user.id),expiresIn:900,role:'manager',name:user.name});
+  const session = await issueManagerSession(env,user.id,agent);
+  return session ? send(200,{session,...sessionLimits,role:'manager',name:user.name}) : denied(send);
 }
 
 export async function passkey(request, env, path, send, origin, ip) {
@@ -153,5 +154,5 @@ export async function passkey(request, env, path, send, origin, ip) {
   const rpID = new URL(origin).hostname;
   const register = action.startsWith('register');
   if (action.endsWith('-options')) return options(env.DB,send,register,data,rpID);
-  return verify(env.DB,env,send,register,data,origin,rpID);
+  return verify(env.DB,env,send,register,data,origin,rpID,request.headers.get('User-Agent')||'');
 }

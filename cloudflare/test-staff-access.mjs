@@ -1,45 +1,16 @@
 // Node 22.13+. Local Worker, temporary secrets and an in-memory D1 adapter only.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { createTestD1 } from './test-d1.mjs';
 import { Secret, TOTP } from 'otpauth';
 import { issueManagerSession } from './admin-auth.mjs';
 import worker from './worker.mjs';
 
-const db = new DatabaseSync(':memory:');
-for (const file of ['schema.sql', ...[2,3,4,5,6,7].map(n => `migration-00${n}.sql`)]) {
-  db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
-}
+const { db, DB } = createTestD1();
 const secret = new Secret();
 const env = {
   ADMIN_TOKEN: crypto.randomUUID(), ADMIN_TOTP_SECRET: secret.base32,
   ADMIN_SESSION_SECRET: crypto.randomUUID(), ADMIN_LIMIT: { limit: async () => ({success:true}) },
-  DB: {
-    prepare(sql) {
-      const statement = db.prepare(sql);
-      let args = [];
-      return {
-        bind(...values) { args = values; return this; },
-        first(key) { const row = statement.get(...args); return (key ? row?.[key] : row) ?? null; },
-        run() { return {success:true, meta:statement.run(...args)}; },
-        all() {
-          if (!statement.columns().length) return {...this.run(), results:[]};
-          return {success:true, results:statement.all(...args)};
-        },
-      };
-    },
-    batch(queries) {
-      db.exec('BEGIN');
-      try {
-        const results = queries.map(query => query.all());
-        db.exec('COMMIT');
-        return results;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  },
+  DB,
 };
 
 const origin = 'https://noooanyway.github.io';
@@ -92,7 +63,9 @@ try {
   assert.equal(pending.state, 'pending');
   assert.equal(pending.verification, '123456');
   await register(400, token);
-  await check(401, await issueManagerSession(env, id), blocks);
+  const pendingSession = await issueManagerSession(env,id);
+  assert.equal(pendingSession,null);
+  await check(401, pendingSession, blocks);
   await check(409, owner, '/access/revoke', {id, state:'invited'});
   await check(409, owner, '/access/approve', {id, verification:'654321'});
   await check(200, owner, '/access/approve', {id, verification:pending.verification});

@@ -1,35 +1,116 @@
 import { TOTP, Secret } from 'otpauth';
 import { SignJWT, jwtVerify } from 'jose';
+
 const encoder = new TextEncoder();
-function session(env, claims) {
- return new SignJWT(claims).setProtectedHeader({alg:'HS256'})
-  .setIssuer('furna-admin').setAudience('furna-admin').setIssuedAt().setExpirationTime('15m')
-  .sign(encoder.encode(env.ADMIN_SESSION_SECRET));
+export const SHIFT_SECONDS = 8 * 3600;
+export const IDLE_SECONDS = 30 * 60;
+export const sessionLimits = {expiresIn:SHIFT_SECONDS,idleSeconds:IDLE_SECONDS};
+const configured = env => env.ADMIN_TOTP_SECRET && env.ADMIN_SESSION_SECRET?.length >= 32;
+const live = 'expires_at>unixepoch() AND last_activity>unixepoch()-'+IDLE_SECONDS;
+
+// Keep coarse, recognisable labels only. The UA never establishes identity.
+function deviceLabel(agent='') {
+  const platform = /iPhone/i.test(agent) ? 'iPhone' : /iPad/i.test(agent) ? 'iPad' :
+    /Android/i.test(agent) ? 'Android' : /Windows/i.test(agent) ? 'Windows' :
+    /Macintosh/i.test(agent) ? 'Mac' : /Linux/i.test(agent) ? 'Linux' : '';
+  const browser = /Edg(e|A|iOS)?\//.test(agent) ? 'Edge' : /Firefox|FxiOS/.test(agent) ? 'Firefox' :
+    /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'Navegador';
+  return [browser,platform].filter(Boolean).join(' · ');
 }
-export function issueManagerSession(env, id) {
- if (!id || !env.ADMIN_TOTP_SECRET || !(env.ADMIN_SESSION_SECRET?.length >= 32)) throw Error('Acesso indisponível.');
- return session(env, {scope:'manager', sub:id});
+
+async function start(env, staffId, agent) {
+  const id = crypto.randomUUID();
+  const issued = Math.floor(Date.now()/1000);
+  const expires = issued+SHIFT_SECONDS;
+  const token = await new SignJWT(staffId ? {scope:'manager',sub:staffId} : {scope:'admin'})
+    .setProtectedHeader({alg:'HS256'}).setIssuer('furna-admin').setAudience('furna-admin')
+    .setJti(id).setIssuedAt(issued).setExpirationTime(expires).sign(encoder.encode(env.ADMIN_SESSION_SECRET));
+  const db = env.DB;
+  const [,created] = await db.batch([
+    db.prepare('DELETE FROM admin_sessions WHERE NOT ('+live+')'),
+    db.prepare(`INSERT INTO admin_sessions (id,staff_id,device,started_at,expires_at,last_activity,seen_at)
+      SELECT ?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS
+        (SELECT 1 FROM staff_access WHERE id=? AND state='active')`)
+      .bind(id,staffId,deviceLabel(agent),issued,expires,issued,issued,staffId,staffId),
+    staffId
+      ? db.prepare("UPDATE staff_access SET last_login=? WHERE id=? AND state='active'").bind(issued,staffId)
+      : db.prepare('INSERT INTO owner_login(slot,last_login) VALUES(1,?) ON CONFLICT(slot) DO UPDATE SET last_login=excluded.last_login').bind(issued),
+  ]);
+  return created.meta.changes ? token : null;
 }
-export async function issueAdminSession(env, code) {
- if (!env.ADMIN_TOTP_SECRET || !env.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32 || !/^\d{6}$/.test(code || '')) return null;
- try {
-  const totp = new TOTP({secret: Secret.fromBase32(env.ADMIN_TOTP_SECRET), algorithm:'SHA1', digits:6, period:30});
-  if (totp.validate({token:code,window:1}) === null) return null;
-  return await session(env, {scope:'admin'});
- } catch { return null; }
+
+export function issueManagerSession(env, id, agent) {
+  if (!id || !configured(env)) throw Error('Acesso indisponível.');
+  return start(env,id,agent);
 }
+
+export async function issueAdminSession(env, code, agent) {
+  if (!configured(env) || !/^\d{6}$/.test(code || '')) return null;
+  try {
+    const totp = new TOTP({secret:Secret.fromBase32(env.ADMIN_TOTP_SECRET),algorithm:'SHA1',digits:6,period:30});
+    if (totp.validate({token:code,window:1})===null) return null;
+  } catch { return null; }
+  return start(env,null,agent);
+}
+
 export async function adminIdentity(env, token) {
- if (!env.ADMIN_TOTP_SECRET || !(env.ADMIN_SESSION_SECRET?.length >= 32) || !token) return null;
- let claims;
- try {
-  const verified = await jwtVerify(token,encoder.encode(env.ADMIN_SESSION_SECRET),{
-   algorithms:['HS256'],issuer:'furna-admin',audience:'furna-admin',maxTokenAge:'15m'
-  });
-  claims = verified.payload;
- } catch { return null; }
- if (claims.scope === 'admin') return {role:'owner'};
- if (claims.scope !== 'manager' || !claims.sub) return null;
- // Do not trust a still-valid session once the owner has revoked this account.
- const person = await env.DB.prepare("SELECT name FROM staff_access WHERE id=? AND state='active'").bind(claims.sub).first();
- return person ? {role:'manager', name:person.name} : null;
+  if (!configured(env) || !token) return null;
+  let claims;
+  try {
+    const verified = await jwtVerify(token,encoder.encode(env.ADMIN_SESSION_SECRET),{
+      algorithms:['HS256'],issuer:'furna-admin',audience:'furna-admin',maxTokenAge:SHIFT_SECONDS,
+      requiredClaims:['jti','iat','exp'],
+    });
+    claims = verified.payload;
+  } catch { return null; }
+  const owner = claims.scope==='admin';
+  if (!claims.jti || (!owner && (claims.scope!=='manager' || !claims.sub))) return null;
+  const current = await env.DB.prepare(`SELECT s.id,a.name FROM admin_sessions s
+    LEFT JOIN staff_access a ON s.staff_id=a.id AND a.state='active'
+    WHERE s.id=? AND s.staff_id IS ? AND (s.staff_id IS NULL OR a.id IS NOT NULL)
+      AND s.expires_at>unixepoch() AND s.last_activity>unixepoch()-?`)
+    .bind(claims.jti,owner ? null : claims.sub,IDLE_SECONDS).first();
+  if (!current) return null;
+  return {role:owner?'owner':'manager',id:current.id,name:current.name};
+}
+
+export async function sessionRequest(request, db, path, identity, send) {
+  if (request.method==='POST' && path==='/admin/session/logout') {
+    await db.prepare('DELETE FROM admin_sessions WHERE id=?').bind(identity.id).run();
+    return send(200,{ok:true});
+  }
+  if (request.method==='POST' && path==='/admin/session/check') {
+    // Presence polling never counts as interaction. Age is elapsed time since
+    // input, not a client clock or a proposed new deadline.
+    const data = await request.json().catch(()=>null);
+    const age = data?.activityAge;
+    if (age!==null && (!Number.isInteger(age) || age<0 || age>=IDLE_SECONDS))
+      return send(400,{error:'Atividade inválida.'});
+    const result = await db.prepare(`UPDATE admin_sessions SET seen_at=unixepoch(),
+      last_activity=CASE WHEN ? IS NULL THEN last_activity ELSE max(last_activity,unixepoch()-?) END
+      WHERE id=? AND ${live}
+      RETURNING expires_at-unixepoch() AS remaining,last_activity+?-unixepoch() AS idleRemaining`)
+      .bind(age,age,identity.id,IDLE_SECONDS).first();
+    return result ? send(200,result) : send(401,{error:'Sessão terminada.'});
+  }
+  if (identity.role!=='owner') return send(403,{error:'Função reservada ao proprietário.'});
+  if (request.method==='GET' && path==='/admin/sessions') {
+    const [users,rows] = await db.batch([
+      db.prepare(`SELECT 'owner' AS role,'Proprietário' AS name,last_login FROM owner_login
+        UNION ALL SELECT 'manager',name,last_login FROM staff_access WHERE state='active'`),
+      db.prepare(`SELECT id,CASE WHEN staff_id IS NULL THEN 'owner' ELSE 'manager' END AS role,
+        device,started_at,expires_at,last_activity,seen_at FROM admin_sessions
+        WHERE ${live} ORDER BY started_at DESC,id`),
+    ]);
+    return send(200,{users:users.results,sessions:rows.results.map(row=>({...row,current:row.id===identity.id})),
+      now:Math.floor(Date.now()/1000)});
+  }
+  if (request.method==='POST' && path==='/admin/sessions/end') {
+    const target = (await request.json().catch(()=>null))?.id;
+    if (typeof target!=='string' || !target || target===identity.id)
+      return send(400,{error:'Para terminar a sessão deste dispositivo, escolhe Sair.'});
+    const result = await db.prepare('DELETE FROM admin_sessions WHERE id=? AND id<>?').bind(target,identity.id).run();
+    return result.meta.changes ? send(200,{ok:true}) : send(404,{error:'Esta sessão já não existe. Atualiza a lista.'});
+  }
+  return send(404,{error:'Operação desconhecida.'});
 }
