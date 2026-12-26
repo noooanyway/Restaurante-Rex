@@ -15,19 +15,25 @@
 .visitor-head .furna-btn { justify-self:end; min-height:2.9rem; padding:.7rem 1.3rem; font-size:.95rem }
 .visitor-head.on-paper { position:relative; background:var(--paper); color:var(--ink); border-color:var(--line) }
 .visitor-head.on-paper nav a { text-shadow:none }
-.on-paper .furna-btn { color:var(--ink); border-color:var(--line); background:transparent }
-.on-paper .furna-btn:hover { background:var(--acid) }
+.phone-number { white-space:nowrap; font-variant-numeric:tabular-nums }
+a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text-underline-offset:4px }
+.phone-cost { font-size:.85rem; line-height:1.4 }
+.phone-link .phone-cost { display:block; margin-top:.1rem }
+.phone-header { display:flex; align-items:center; justify-self:end; line-height:1.25; gap:.75rem; font-weight:600 }
+.phone-header .phone-cost { font-size:.8rem; font-weight:400 }
+.phone-visit .phone-number { font-size:1.12rem; font-weight:600 }
+.footer-info .phone-cost { margin-bottom:.5rem }
 .nav-trigger { display:none }
 
 .furna-hero { position:relative; isolation:isolate; color:var(--cream); background:#24190e }
 .furna-hero > img { object-fit:cover; object-position:55% center; z-index:-2; opacity:0; transition:opacity .65s }
 .furna-hero > .is-current { opacity:1 }
 .furna-hero::before { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,#100a06bd 0%,#130c0659 16%,transparent 36%,transparent 66%,#100a06a6 100%),linear-gradient(90deg,#0d0905a1,#130b0463 35%,transparent 66%) }
-.veil-content { display:flex; flex-direction:column; min-height:clamp(35rem, min(78svh,54vw), 53rem); padding-top:5.8rem }
+.veil-content { display:flex; flex-direction:column; min-height:clamp(34rem, min(74svh,51vw), 51rem); padding-top:5.8rem }
 .intro-title { margin-block:auto; padding-block:clamp(3rem,4.5vw,5rem) 2.2rem }
 .locality { display:flex; align-items:center; gap:1rem; font-size:.85rem; letter-spacing:.19em; text-transform:uppercase; font-weight:500 }
 .locality span { width:2.8rem; height:1px; background:#eee1c3 }
-.intro-title h1 { margin:.65rem 0 .35rem -.045em; font-weight:500; font-size:clamp(7.75rem,11.4vw,12rem); letter-spacing:-.055em; line-height:.93 }
+.intro-title h1 { margin:.65rem 0 .35rem -.045em; font-weight:500; font-size:clamp(7.5rem,10.7vw,11rem); letter-spacing:-.055em; line-height:.93 }
 .tagline { font:italic 500 clamp(2rem,3.05vw,3.3rem)/1.15 var(--font-editorial), Georgia,serif; letter-spacing:-.025em }
 .intro-actions { display:flex; gap:1rem; margin-top:clamp(2rem,3vw,3rem) }
 .show-controls { display:flex; align-items:center; padding-bottom:clamp(1.35rem,2.5vw,2.6rem); gap:1.5rem }
@@ -36,44 +42,54 @@
 .slide-lines button { width:2.35rem; height:2.75rem; display:grid; align-items:center }
 .slide-lines button::before { content:''; height:2px; background:#ffffff60 }
 .slide-lines button[aria-pressed=true]::before,.slide-lines button:hover::before { background:var(--cream) }
-.slide-title { font:italic 500 1.55rem/1.2 var(--font-editorial),Georgia,serif; text-shadow:0 1px 6px #0009 }
+.slide-title { display:flex; align-items:center; gap:.7rem; font:italic 600 1.65rem/1.2 var(--font-editorial),Georgia,serif; text-shadow:0 1px 6px #0009; min-height:44px }
+.slide-title svg { transform:rotate(-45deg); transition:translate .25s }
+.slide-title:hover svg { translate:2px -2px }
 .photo-buttons button,.close-picture { width:2.8rem; height:2.8rem; border-radius:50%; border:1px solid #ffffff88; display:grid; place-items:center; background:#0807061a; transition:background .2s }
 .photo-buttons button:hover,.close-picture:hover { background:#0007 }
 
 .visit-strip { border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--paper) 92%,var(--ink) 8%) }
-.visit-strip .furna-width { display:grid; grid-template-columns:1fr 1.12fr .8fr; padding-block:2rem }
+.visit-strip .furna-width { display:grid; grid-template-columns:1fr 1.12fr 1fr; padding-block:1.65rem }
 .visit-strip a { display:flex; justify-content:center; align-items:center; gap:1.15rem; font-size:1rem; line-height:1.5 }
 .visit-strip a+a { border-left:1px solid var(--line) }
 .visit-strip svg { stroke-width:1.35; flex:none; color:var(--accent) }
 .visit-strip strong { display:block; font-size:.8rem; font-weight:650; letter-spacing:.115em; text-transform:uppercase; margin-bottom:.28rem }
 .visit-strip a:hover strong, .text-link, .furna-footer a:not(.word-logo):hover, .menu-disclaimer a { text-decoration:underline; text-underline-offset:4px }
 .furna-home h2 { font-size:clamp(3rem,5vw,5rem); letter-spacing:-.045em; line-height:1.05; font-weight:500 }
-.food-menu, .show-gallery { padding-block:clamp(3.5rem,5.8vw,6rem) }
-.food-menu { max-width:76rem }
-.food-menu h2 { text-align:center }
-.categories { border-block:1px solid var(--line); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.4rem clamp(.4rem,1.5vw,1.75rem); margin-block:2.2rem 3.5rem; padding:.86rem 0 }
-.categories button { padding:.55rem 1rem; min-height:2.75rem; border-radius:2rem; font-weight:500; transition:background .2s }
-.categories button:hover { background:var(--acid) }
-.categories button[aria-pressed=true] { background:var(--ink); color:var(--paper) }
-.courses { columns:2; column-gap:9% }
+.food-menu, .show-gallery { padding-block:clamp(3rem,5vw,5.5rem) }
+.food-menu { max-width:72rem }
+.food-menu h2,.print-only { text-align:center }
+.print-only { display:none }
+.sardine { width:7rem; color:var(--accent); margin:0 auto .45rem }
+.categories { border-block:1px solid var(--line); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.35rem clamp(.4rem,1.7vw,2rem); margin-block:2.1rem 3rem; padding:.65rem 0 }
+.categories button { padding:.55rem .8rem; min-height:2.75rem; position:relative; font-weight:500 }
+.categories button::after { position:absolute; content:''; inset:auto .8rem .25rem; height:2px; background:currentColor; transform:scaleX(0); transition:transform .2s }
+.categories button:hover::after,.categories button[aria-pressed=true]::after { transform:scaleX(1) }
+.categories button[aria-pressed=true] { color:var(--accent); font-weight:700 }
+.courses { columns:2; column-gap:10%; column-rule:1px solid var(--line) }
 .single-course { max-width:44rem; margin:auto }
-.food-menu section { break-inside:avoid; padding-bottom:2.65rem }
-.food-menu h3 { font-size:2.35rem; letter-spacing:-.03em; margin-bottom:.45rem; color:var(--accent) }
-.food-menu li { padding:1rem 0; border-bottom:1px solid var(--line) }
+.food-menu section { break-inside:avoid; padding-bottom:2.2rem }
+@media screen { .food-menu .filtered-out { display:none } }
+.food-menu section:nth-child(3n),.single-course section { padding-bottom:0 }
+.food-menu h3 { font-size:2.6rem; font-style:italic; letter-spacing:-.035em; margin-bottom:.25rem; color:var(--accent) }
+.food-menu li { padding:.92rem 0 }
+.food-menu li+li { border-top:1px solid var(--line) }
 .food-menu li div { display:flex; align-items:baseline; justify-content:space-between; gap:.8rem }
 .food-menu h4, .food-menu strong { font-weight:600; font-size:1.1rem }
 .food-menu li p { margin-top:.18rem; color:color-mix(in srgb,var(--ink) 80%,transparent) }
-.menu-disclaimer { max-width:48rem; margin:0 auto; font-size:.95rem; text-align:center }
-.menu-disclaimer a { white-space:nowrap }
-.table-invite { background:var(--ink); color:var(--paper); padding-block:4.5rem }
-.table-invite .furna-width { display:flex; justify-content:space-between; align-items:center; gap:4% }
-.table-invite .furna-width > svg { width:12%; height:auto; opacity:.85; stroke-width:1.2 }
-.table-invite h2 { font-size:clamp(2.7rem,4vw,4rem); margin-bottom:1rem }
-.table-invite p { max-width:62ch; line-height:1.7 }
-.table-invite .furna-btn { flex:none }
+.menu-notes { margin-top:2.8rem; border-top:1px solid var(--line); padding-top:1.6rem; display:flex; align-items:center; gap:1rem; justify-content:space-between; font-size:.96rem }
+.menu-notes button { display:flex; gap:.5rem; align-items:center; white-space:nowrap; min-height:44px; font-weight:600 }
+.menu-notes button:hover { text-decoration:underline; text-underline-offset:4px }
+.table-invite { background:var(--ink); color:var(--paper); padding-block:clamp(3.5rem,6vw,6rem) }
+.table-invite .furna-width { max-width:76rem; display:grid; grid-template-columns:.96fr 1.04fr; align-items:center; gap:8% }
+.table-invite .island { width:100%; max-width:37rem; height:auto; margin:auto; opacity:.94 }
+.table-invite h2 { font-size:clamp(2.7rem,4vw,4rem); margin:1rem 0 1.25rem }
+.table-invite .locality { font-size:.76rem; letter-spacing:.15em }
+.table-invite p { max-width:60ch; line-height:1.7 }
+.table-invite p+p { margin-top:.8rem }
+.table-invite .furna-btn { margin-top:1.8rem }
 
-.gallery-head { display:flex; justify-content:space-between; gap:2rem; align-items:end; margin-bottom:2.4rem }
-.gallery-head p { max-width:52ch; font-size:.95rem }
+.gallery-head { text-align:center; margin-bottom:2.4rem }
 .gallery-grid { display:grid; grid-template-columns:1fr .84fr 1fr; grid-template-rows:repeat(2,clamp(12rem,18vw,20rem)); gap:1rem }
 .gallery-grid button { position:relative; overflow:hidden; border-radius:.35rem; background:var(--acid) }
 .gallery-grid button:nth-child(3) { grid-row:span 2 }
@@ -81,7 +97,8 @@
 .gallery-grid img { object-fit:cover; object-position:80% center; transition:transform .5s }
 .gallery-grid button:nth-child(even) img { object-position:center 72% }
 .gallery-grid button:hover img { transform:scale(1.04) }
-.gallery-grid button span { position:absolute; right:1rem; bottom:1rem; color:white; filter:drop-shadow(0 0 4px black) }
+.gallery-grid button span { position:absolute; inset:auto 0 0; display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:2.8rem 1.4rem 1.1rem; color:white; background:linear-gradient(transparent,#090602a3); text-shadow:0 1px 5px #0008; font:italic 600 1.6rem/1.1 var(--font-editorial),serif; text-align:left }
+.gallery-grid button svg { flex:none }
 .lightbox { margin:auto; width:94vw; max-width:100rem; background:transparent; color:white }
 .lightbox::backdrop { background:#0b0a08f5 }
 body:has(.lightbox[open]) { overflow:hidden }
@@ -90,7 +107,8 @@ body:has(.lightbox[open]) { overflow:hidden }
 .close-picture { position:absolute; top:.5rem; right:.5rem; background:#1119 }
 .photo-caption { display:flex; align-items:center; justify-content:space-between; padding-top:.8rem }
 .furna-footer { background:var(--ink); color:var(--paper); padding:4rem 0 1.3rem; font-size:1rem }
-.footer-info,.footer-base { display:flex; justify-content:space-between; flex-wrap:wrap; gap:2rem }
+.footer-info { display:grid; grid-template-columns:1fr 1.25fr 1.07fr 1fr; gap:1.75rem }
+.footer-base { display:flex; justify-content:space-between; flex-wrap:wrap; gap:2rem }
 .footer-info>div { min-width:0; overflow-wrap:anywhere }
 .footer-info a:not(.word-logo) { display:block; width:fit-content; margin-bottom:.25rem }
 .footer-info .word-logo { margin-bottom:.85rem }
@@ -114,7 +132,9 @@ body:has(.lightbox[open]) { overflow:hidden }
   .word-logo svg { width:2.85rem }
   .visit-strip a { font-size:.92rem; gap:.6rem; padding-inline:.65rem }
   .visit-strip .furna-width { width:96% }
-  .table-invite .furna-width>svg { display:none }
+  .table-invite .furna-width { gap:5% }
+  .phone-header svg { display:none }
+  .phone-header { text-align:right }
   .categories { gap:.35rem }
   .categories button { padding-inline:.8rem }
   .footer-info { display:grid; grid-template-columns:repeat(2,1fr) }
@@ -132,6 +152,11 @@ body:has(.lightbox[open]) { overflow:hidden }
   .visit-strip a { flex-direction:column; text-align:center }
   .categories { margin:1.7rem 0 2rem }
   .courses { column-gap:6% }
+  .menu-notes { align-items:start; flex-direction:column; gap:.35rem }
+  .table-invite .furna-width { display:flex; flex-direction:column; text-align:center; gap:1.5rem }
+  .table-invite .locality { display:none }
+  .table-invite .island { max-width:19rem }
+  .table-invite h2 { margin-top:0 }
   .gallery-grid { gap:.65rem }
   .footer-base { gap:1rem }
 }
@@ -140,9 +165,11 @@ body:has(.lightbox[open]) { overflow:hidden }
   .visitor-head .furna-btn { font-size:.88rem; min-height:2.75rem; padding:.65rem .85rem; gap:.45rem }
   .word-logo { font-size:2.05rem }
   .word-logo svg { width:2.55rem }
-  .veil-content { min-height:clamp(34rem,73svh,42rem); padding-top:4.5rem }
+  .phone-header .phone-cost { font-size:.78rem; max-width:17ch; line-height:1.15; text-wrap:balance }
+  .phone-header .phone-number { font-size:.93rem }
+  .veil-content { min-height:clamp(33rem,68svh,40rem); padding-top:4.5rem }
   .furna-hero > img { object-position:68% center }
-  .furna-hero::before { background:linear-gradient(180deg,#0a0704b0,transparent 30%,#10080555 55%,#100905c9 100%),linear-gradient(85deg,#120905af,#1c12094a 80%) }
+  .furna-hero::before { background:linear-gradient(180deg,#0a0704bf,transparent 24%,#10080566 43%,#100905ce 100%),linear-gradient(68deg,#120905c9,#160e0699 28%,transparent 85%) }
   .intro-title { padding-block:7rem 2.4rem }
   .intro-title h1 { font-size:clamp(6rem,25vw,7.25rem); margin-block:.6rem .45rem }
   .tagline { font-size:clamp(1.82rem,7.7vw,2.4rem) }
@@ -153,23 +180,29 @@ body:has(.lightbox[open]) { overflow:hidden }
   .show-controls { gap:.9rem; padding-bottom:1.25rem }
   .slide-lines { gap:.35rem }
   .slide-lines button { width:1.55rem }
-  .slide-title { font-size:1.25rem }
+  .slide-title { font-size:1.25rem; gap:.3rem }
+  .slide-title svg { width:15px }
   .visit-strip .furna-width { grid-template-columns:1fr; padding-block:.8rem; width:90% }
   .visit-strip a { flex-direction:row; text-align:left; gap:1rem; justify-content:flex-start; padding:.9rem .45rem; font-size:.96rem }
   .visit-strip svg { width:1.45rem }
   .visit-strip a+a { border:0; border-top:1px solid var(--line) }
   .visit-strip strong { margin:0; font-size:.76rem }
   .food-menu h2 { font-size:2.9rem }
-  .categories button { padding:.5rem .75rem; font-size:.93rem }
+  .sardine { width:5.4rem }
+  .categories { column-gap:.35rem; row-gap:.1rem; margin:1.35rem 0 1.8rem }
+  .categories button { padding:.5rem .5rem; font-size:.96rem }
+  .categories button::after { inset-inline:.5rem }
   .courses { columns:1 }
-  .food-menu section { padding-bottom:2rem }
-  .food-menu h3 { font-size:2.1rem }
-  .menu-disclaimer { text-align:left }
+  .courses section:nth-child(n) { padding-bottom:1.4rem }
+  .food-menu h3 { font-size:2.25rem }
+  .menu-notes { margin-top:.6rem }
   .table-invite { padding-block:3rem }
-  .table-invite .furna-width,.gallery-head { flex-direction:column; align-items:start; gap:1.5rem }
-  .gallery-head { margin-bottom:1.5rem; gap:1rem }
+  .table-invite .island { max-width:16rem }
+  .gallery-head { margin-bottom:1.5rem }
   .gallery-grid { grid-template-columns:1fr 1fr; grid-template-rows:repeat(3,40vw) }
   .gallery-grid button:nth-child(3) { grid-column:span 2; grid-row:1 }
+  .gallery-grid button span { font-size:1.16rem; padding:2rem .65rem .7rem }
+  .gallery-grid button svg { width:16px }
   .footer-info { grid-template-columns:1fr }
   .footer-info h2 { margin-bottom:.35rem }
   .footer-base { flex-direction:column; align-items:start }
@@ -180,10 +213,19 @@ body:has(.lightbox[open]) { overflow:hidden }
   .intro-actions a { padding-inline:.9rem }
   .slide-lines button { width:1.1rem }
   .slide-title { font-size:1.12rem }
+  .slide-title svg { display:none }
+  .categories button { padding-inline:.35rem; font-size:.9rem }
 }
 @media print {
-  .visitor-head,.furna-hero,.categories,.table-invite,.show-gallery,.furna-footer { display:none }
-  .food-menu { padding:1rem 0 }
-  .food-menu li { padding:.4rem 0 }
-  .food-menu h2 { margin-bottom:1.5rem }
+  @page { margin:12mm }
+  .visitor-head,.furna-hero,.categories,.table-invite,.show-gallery,.furna-footer,.visit-strip,.menu-notes button { display:none }
+  .food-menu { padding:0; width:100%; font-size:10pt }
+  .print-only { display:block }
+  .food-menu .single-course,.food-menu .courses { max-width:none; columns:2; column-gap:8% }
+  .food-menu .courses section:nth-child(n),.food-menu .single-course section { padding-bottom:1rem }
+  .food-menu li { padding:.3rem 0 }
+  .food-menu h4,.food-menu strong { font-size:11pt }
+  .food-menu h2 { font-size:28pt; margin-bottom:1rem }
+  .food-menu h3 { font-size:20pt }
+  .menu-notes { margin-top:1rem; font-size:10pt; padding-top:1rem }
 }

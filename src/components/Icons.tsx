@@ -1,4 +1,6 @@
 const icons = {
+  print: <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/>,
+  arrow: <path d="M4 12h16M13 5l7 7-7 7"/>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4M8 14h1m3 0h1m3 0h.1M8 17h1m3 0h1"/></>,
   menu: <><path d="M9 4v16M5 4v5q0 3 4 3t4-3V4m6 16V4c-3 1-3 7-3 10h3"/></>,
   pin: <><path d="M20 10c0 5.8-8 12-8 12S4 15.8 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,

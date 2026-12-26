@@ -91,8 +91,23 @@
   font-size: 1rem;
 }
 
-.dateHead input[type="date"] {
-  padding: .45rem .7rem;
+.calendar {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--control);
+  max-width: 100%;
+}
+.calendar button { display: grid; place-items: center; border-radius: .45rem; }
+.page .calendar input[type="date"] {
+  border: 0;
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  padding: .45rem .65rem;
+  text-align: center;
+  min-height: 2.75rem;
   cursor: pointer;
 }
 
@@ -254,7 +269,7 @@
   line-height: 1.5;
   margin-top: 1rem;
 }
-.help { margin-top: 2rem; }
+.help { margin-top: 2rem; font-size: .95rem; }
 .contacts fieldset { min-width: 0; border: 0; padding: 0; }
 .contacts legend {
   font-size: 1.2rem;
@@ -272,21 +287,30 @@
 .receipt { max-width: 36rem; margin: 0 auto; }
 .receipt h1 { margin-bottom: 1rem; }
 .receipt .summary { margin: 1.5rem 0; border-bottom: 1px solid var(--line); }
-.receipt code {
-  display: block;
-  padding: .8rem 1rem;
-  margin: .6rem 0 1.5rem;
-  overflow-wrap: anywhere;
+.reference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .7rem .9rem;
+  margin-top: .65rem;
   background: var(--panel);
+  border-radius: .6rem;
+}
+.reference code {
+  overflow-wrap: anywhere;
   user-select: all;
   font-size: 1rem;
 }
+.reference button { font-weight: 600; text-underline-offset: .25rem; text-decoration: underline; }
+.reference + p { font-size: .9375rem; min-height: 1.7rem; color: var(--selected); }
 .receipt .primary { margin-top: 2rem; }
 
 @media (hover:hover) {
   .page button:hover:not(:disabled,[aria-pressed="true"]) { border-color: var(--selected); }
   .page .primary:hover:not(:disabled) { background: var(--ink); text-decoration: none; }
   .guest button:enabled:hover { background: var(--selected); color: white; }
+  .calendar button:enabled:hover { background: var(--panel); }
   .services button:enabled:hover { color: var(--selected); }
 }
 
@@ -314,7 +338,8 @@
   .times { gap: .4rem; }
   .times button { padding: .55rem 0; }
   .dateHead { gap: .6rem; }
-  .dateHead input[type="date"] { max-width: 100%; padding-inline: .4rem; }
+  .calendar { width: 100%; }
+  .reference { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

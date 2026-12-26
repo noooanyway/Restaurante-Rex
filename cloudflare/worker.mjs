@@ -1,6 +1,5 @@
 import { issueAdminSession, validAdminSession } from './admin-auth.mjs';
-import { sendNotification } from './email.mjs';
-// Private-management prototype. No public booking endpoint is enabled.
+import { deliveryError, sendNotification } from './email.mjs';
 // ADMIN_TOKEN is configured as a Cloudflare secret, never in this file.
 const origin = 'https://noooanyway.github.io';
 const enc = new TextEncoder();
@@ -49,7 +48,23 @@ export default {
  if(!await validAdminSession(env,request.headers.get('Authorization')?.replace(/^Bearer /,'')))return send(401,{error:'Sessão inválida ou expirada. Entre novamente.'});
  if(request.method==='POST'&&path==='/admin/email-test'){
   if(!(await env.ADMIN_LIMIT.limit({key:ip})).success)return send(429,{error:'Aguarde antes de repetir o teste.'});
-  try{await sendNotification(env,'test',{});return send(200,{ok:true,message:'Gmail aceitou o envio. Confirme a receção na caixa da Furna.'})}catch{return send(502,{error:'Falha no teste Gmail. Verifique a autorização e configuração.'})}
+  try{await sendNotification(env,'test',{});return send(200,{ok:true,message:'Gmail aceitou o envio. Confirme a receção na caixa da Furna.'})}catch(error){return send(502,{error:deliveryError(error)})}
+ }
+ if(path==='/admin/email-queue-test' && ['POST','GET'].includes(request.method)){
+  const enabled=env.ENABLE_EMAILS==='true';
+  if(request.method==='POST'){
+   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+   if(!enabled)return send(503,{error:'Os emails automáticos estão desativados na Cloudflare.'});
+   if(!(await env.ADMIN_LIMIT.limit({key:ip})).success)return send(429,{error:'Aguarda antes de repetir o teste.'});
+   // An empty payload guarantees that the test can only reach the restaurant.
+   const result=await env.DB.prepare(`INSERT INTO gmail_outbox(reservation_id,event,payload)
+    SELECT ?, 'test', '{}' WHERE NOT EXISTS (
+     SELECT 1 FROM gmail_outbox WHERE event='test' AND (state IN ('queued','sending') OR created_at>unixepoch()-60)
+    )`).bind('system-email-test-'+crypto.randomUUID()).run();
+   if(!result.meta.changes)return send(409,{error:'Já existe um teste em curso ou iniciado há menos de um minuto. Atualiza o painel.'});
+  }
+  const test=await env.DB.prepare("SELECT state,created_at,sent_at,last_error FROM gmail_outbox WHERE event='test' ORDER BY id DESC LIMIT 1").first();
+  return send(request.method==='POST'?202:200,{enabled,test});
  }
  if(request.method==='GET'&&path==='/admin/availability'){
   const date=new URL(request.url).searchParams.get('date')||'';
@@ -116,7 +131,10 @@ export default {
  if(request.method==='POST'&&path==='/admin/tables'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!Number.isInteger(data.seats)||data.seats<1||data.seats>20)return send(400,{error:'Capacidade inválida.'});await env.DB.prepare('INSERT INTO dining_tables(seats) VALUES (?)').bind(data.seats).run();return send(201,{ok:true});}
  if(request.method==='PATCH'&&path==='/admin/bookings'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!['approved','rejected','cancelled'].includes(data.status)||typeof data.id!=='string')return send(400,{error:'Estado inválido.'});const previous=data.status==='cancelled'?'approved':'pending';const result=await env.DB.prepare("UPDATE reservations SET status=? WHERE id=? AND status=? AND (status<>'pending' OR expires_at IS NULL OR expires_at>unixepoch())").bind(data.status,data.id,previous).run();if(!result.meta.changes)return send(409,{error:'Pedido inexistente ou já alterado.'});return send(200,{ok:true});}
  if(request.method!=='GET'||path!=='/admin')return send(404,{error:'Não encontrado.'});
- const [bookings,tables,delivery]=await env.DB.batch([env.DB.prepare("SELECT id,date,time,name,phone,email,people,children,babies,chair,message,CASE WHEN status='pending' AND expires_at IS NOT NULL AND expires_at<=unixepoch() THEN 'expired' ELSE status END AS status,table_ids,expires_at FROM reservations ORDER BY date DESC,time LIMIT 500"),env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),env.DB.prepare("SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox WHERE state IN ('failed','uncertain') OR (state='queued' AND last_error IS NOT NULL) OR (state='sending' AND next_attempt_at<=unixepoch()) ORDER BY id DESC LIMIT 100")]);
+ const [bookings,tables,delivery]=await env.DB.batch([env.DB.prepare("SELECT id,date,time,name,phone,email,people,children,babies,chair,message,CASE WHEN status='pending' AND expires_at IS NOT NULL AND expires_at<=unixepoch() THEN 'expired' ELSE status END AS status,table_ids,expires_at FROM reservations ORDER BY date DESC,time LIMIT 500"),env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),env.DB.prepare(`SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox
+  WHERE (event<>'test' OR id=(SELECT max(id) FROM gmail_outbox WHERE event='test'))
+  AND (state IN ('failed','uncertain') OR (state='queued' AND last_error IS NOT NULL) OR (state='sending' AND next_attempt_at<=unixepoch()))
+  ORDER BY id DESC LIMIT 100`)]);
  return send(200,{bookings:bookings.results,tables:tables.results,deliveryFailures:delivery.results});
 }};
 
@@ -132,8 +150,9 @@ export async function processOutbox(env){
    const result=await sendNotification(env,item.event,JSON.parse(item.payload));
    try{await env.DB.prepare("UPDATE gmail_outbox SET state=?,sent_at=unixepoch(),last_error=NULL WHERE id=?").bind(result.skipped?'skipped':'sent',item.id).run();}catch{throw {uncertain:true}}
   }catch(error){
-   const state=error.uncertain?'uncertain':item.attempts>=5?'failed':'queued';
-   await env.DB.prepare("UPDATE gmail_outbox SET state=?,last_error=?,next_attempt_at=unixepoch()+600 WHERE id=?").bind(state,error.uncertain?'Entrega incerta: confirmar no Gmail':'Falha no envio ou autorização; verificar configuração',item.id).run();
+   const finalAttempt=item.event==='test'||item.attempts>=5;
+   const state=error.uncertain?'uncertain':finalAttempt?'failed':'queued';
+   await env.DB.prepare("UPDATE gmail_outbox SET state=?,last_error=?,next_attempt_at=unixepoch()+600 WHERE id=?").bind(state,deliveryError(error),item.id).run();
   }
  }
 }

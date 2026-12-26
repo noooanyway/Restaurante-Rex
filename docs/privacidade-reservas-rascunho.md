@@ -5,7 +5,7 @@ Rascunho de trabalho, ainda não publicado. Os prazos abaixo são propostas de g
 ## Proposta de regras de reserva
 
 - O envio é um pedido, sujeito à confirmação pelo restaurante. Até existir contacto expresso, não está confirmado.
-- Pedir ao cliente que avise pelo telefone 925 204 024 logo que possível se precisar de cancelar ou alterar o número de pessoas. Pedir, quando possível, uma antecedência de 24 horas; permitir o contacto mais tarde quando não seja possível.
+- Pedir ao cliente que avise pelo telefone 925 204 024 (Chamada para rede móvel nacional) logo que possível se precisar de cancelar ou alterar o número de pessoas. Pedir, quando possível, uma antecedência de 24 horas e permitir o contacto mais tarde quando necessário.
 - Em caso de atraso, pedir que o cliente telefone. Após 15 minutos da hora marcada, o restaurante poderá libertar a mesa, procurando primeiro contactar o cliente quando possível.
 - Se o grupo não comparecer e não entrar em contacto, tratar como falta. Não propor qualquer penalização financeira ou cobrança automática.
 - A mesa é reservada por uma hora; pedidos de mais tempo dependem de acordo e disponibilidade.

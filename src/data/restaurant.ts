@@ -11,7 +11,7 @@ export const menu: { category: string; dishes: Dish[] }[] = [
  {category:'Entradas',dishes:[{name:'Flatbread',ingredients:'Peixe curado | Abóbora | Aioli'},{name:'Hambúrguer de picanha',ingredients:'Maionese de alho fermentado'},{name:'Morcela',ingredients:'Laranja fermentada | Chocolate negro'},{name:'Tartelete de atum',ingredients:'Kimchi | Manteiga de amendoim'},{name:'Tataki de vaca',ingredients:'Limão tangerino | Miso'}]},
  {category:'Vegetarianos',dishes:[{name:'Gnocchi de abóbora',ingredients:'Cebola fermentada | Castanha'},{name:'Inhame',ingredients:'Couve assada | Cogumelos | Cebola'}]},
  {category:'Peixe',dishes:[{name:'Peixe do dia',ingredients:'Arroz do mar | Salada verde'},{name:'Lula dos Açores',ingredients:'Balchão | Milho tostado'},{name:'Peixe do dia',ingredients:'Couve-flor | Molho de sésamo e ervas'}]},
- {category:'Carnes',dishes:[{name:'Arroz de forno',ingredients:'Ossobuco | Salada verde'},{name:'Picanha',ingredients:'Preço por kg a definir'},{name:'T-bone',ingredients:'Preço por kg a definir'},{name:'Bochecha de porco',ingredients:'Abóbora | Cacau e sementes'}]},
+ {category:'Carnes',dishes:[{name:'Arroz de forno',ingredients:'Ossobuco | Salada verde'},{name:'Picanha',ingredients:'Ao peso · preço por kg sob consulta'},{name:'T-bone',ingredients:'Ao peso · preço por kg sob consulta'},{name:'Bochecha de porco',ingredients:'Abóbora | Cacau e sementes'}]},
  {category:'Sobremesas',dishes:[{name:'Paris-Brest',ingredients:'Creme de queijo de São Jorge e mel | Praliné de noz'},{name:'Bola de Berlim'},{name:'Mousse de chocolate'}]},
 ];
 // Nota original do asterisco de Peixe do dia: aguarda confirmação; não publicar uma interpretação.

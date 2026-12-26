@@ -11,6 +11,6 @@ Licença: https://unsplash.com/license — permite descarregar, modificar e usar
 
 Fontes dos ficheiros: `https://images.unsplash.com/photo-1542652366-4ffbb12e6a04` e `https://images.unsplash.com/photo-1664867002015-b9a98bbb03df`.
 
-## Imagens de inspiração
+## Imagens da ementa
 
-As imagens de peixe do dia, tataki de vaca e Paris-Brest em `public/images/{peixe,tataki,paris}.webp` foram geradas com IA para ilustrar a ementa. Não documentam o empratamento real. Ao substituir por fotografias da Furna, atualizar as legendas, os textos alternativos, os créditos e a nota da galeria.
+As imagens de peixe do dia, tataki de vaca e Paris-Brest em `public/images/{peixe,tataki,paris}.webp` ilustram a ementa. Ao substituir por fotografias da Furna, atualizar as legendas, os textos alternativos e os créditos.

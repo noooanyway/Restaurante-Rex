@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { bookingConfig } from '@/data/booking';
-import { restaurant } from '@/data/restaurant';
+import Telephone from './Telephone';
+import { Icon } from './Icons';
 import styles from './ReservationRequest.module.css';
 
 const api = process.env.NEXT_PUBLIC_ENABLE_BOOKINGS === 'true'
@@ -42,9 +43,29 @@ function serviceOf(time: string): Service {
   return time < '16:00' ? 'Almoço' : 'Jantar';
 }
 
-function Telephone() {
-  const number = restaurant.phone || '925 204 024';
-  return <a href={`tel:+351${number.replace(/\s/g, '')}`}>{number}</a>;
+function visitHours(time: string) {
+  const end = new Date('2000-01-01T' + time + ':00Z');
+  end.setUTCMinutes(end.getUTCMinutes() + bookingConfig.durationMinutes);
+  return time + ' – ' + end.toISOString().slice(11, 16);
+}
+
+function Reference({ value }: { value: string }) {
+  const [status, setStatus] = useState('');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('Referência copiada.');
+    } catch {
+      setStatus('Selecione a referência e copie-a manualmente.');
+    }
+  }
+  return <>
+    <div className={styles.reference}>
+      <code>{value}</code>
+      <button type="button" onClick={copy} aria-label="Copiar referência">Copiar</button>
+    </div>
+    <p role="status">{status}</p>
+  </>;
 }
 
 function ServiceIcon({ service }: { service: Service }) {
@@ -61,6 +82,7 @@ function ServiceIcon({ service }: { service: Service }) {
 
 export default function ReservationRequest() {
   const [today, setToday] = useState('');
+  const [firstOpen, setFirstOpen] = useState('');
   const [date, setDate] = useState('');
   const [group, setGroup] = useState<Group>({ adults: 2, children: 0, babies: 0 });
   const [chair, setChair] = useState(false);
@@ -88,12 +110,16 @@ export default function ReservationRequest() {
     serviceOf(slot.time) === period && slot.seats >= people);
   const canChoose = availability === 'ready' && !!date && date >= today && !closed(date);
   const dateLabel = date ? longDate.format(dayOf(date)) : 'Escolha uma data';
+  // Keep the seven-day strip in step with the calendar, including across month boundaries.
+  const elapsed = today && date > today ? (dayOf(date).getTime() - dayOf(today).getTime()) / 86400000 : 0;
+  const firstDay = today && nextDay(today, Math.floor(elapsed / 7) * 7);
 
   useEffect(() => {
     const [day, hour] = azores.format(new Date()).split(' ');
     setToday(day);
     let first = hour >= '21:00' ? nextDay(day) : day;
     if (closed(first)) first = nextDay(first);
+    setFirstOpen(first);
     setDate(first);
   }, []);
 
@@ -133,19 +159,28 @@ export default function ReservationRequest() {
   const period = !available(service) && available(otherService) ? otherService : service;
 
   function changeDay(value: string, refresh = false) {
+    if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
     if (value === date && !refresh) return;
     setDate(value);
     setTime('');
-    setService('Almoço');
     setSlots([]);
     setAvailability('loading');
     setError('');
     if (refresh) setReload(n => n + 1);
   }
 
+  function changeWeek(offset: number) {
+    const target = nextDay(date && date >= today ? date : today, offset * 7);
+    changeDay(target < firstOpen ? firstOpen : closed(target) ? nextDay(target) : target);
+  }
+
   function changeGroup(kind: keyof Group, delta: number) {
     setGroup({ ...group, [kind]: group[kind] + delta });
-    if (!slots.some(slot => slot.time === time && slot.seats >= people + delta)) setTime('');
+    if (time && !slots.some(slot => slot.time === time && slot.seats >= people + delta)) {
+      setTime('');
+      setError(`Já não há lugares suficientes às ${time} para este grupo. Escolha outra hora ou outro dia.`);
+      return;
+    }
     setError('');
   }
 
@@ -173,9 +208,11 @@ export default function ReservationRequest() {
     }
     setSending(true);
     setError('');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 30000);
     try {
       const response = await fetch(`${api}/bookings`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ date, time, people, name, phone, email, children: group.children,
           babies: group.babies, chair, message: read('message') }),
       });
@@ -192,8 +229,9 @@ export default function ReservationRequest() {
       setReference(result.id);
       form.current?.reset();
     } catch {
-      setError('Não foi possível confirmar a receção. Antes de repetir o pedido, verifique o email ou contacte o restaurante.');
+      setError('Não foi possível confirmar a receção do pedido. Antes de o repetir, contacte a Furna.');
     } finally {
+      window.clearTimeout(timer);
       setSending(false);
     }
   }
@@ -201,7 +239,7 @@ export default function ReservationRequest() {
   const summary = (
     <dl className={styles.summary}>
       <div><dt>Data</dt><dd>{dateLabel}</dd></div>
-      <div><dt>Hora</dt><dd>{time ? `${time} · ${serviceOf(time)}` : 'Por escolher'}</dd></div>
+      <div><dt>Hora</dt><dd>{time ? visitHours(time) : 'Por escolher'}</dd></div>
       <div><dt>Grupo</dt><dd>{peopleLabel}
         {(contacts || reference) && <small>{composition}</small>}
         {chair && <small>Cadeira de bebé</small>}
@@ -214,10 +252,10 @@ export default function ReservationRequest() {
       <div className={styles.receipt}>
         <p className={styles.kicker}>Aguarda aprovação</p>
         <h1 tabIndex={-1} ref={heading}>Pedido recebido</h1>
-        <p>A sua mesa fica reservada quando a Furna confirmar o pedido. Aguarde a nossa resposta por email ou telemóvel.</p>
+        <p>A sua mesa só fica reservada depois de a equipa da Furna confirmar o pedido. Aguarde o nosso contacto.</p>
         {summary}
         <p>Guarde a referência para qualquer alteração ou cancelamento.</p>
-        <code>{reference}</code>
+        <Reference value={reference} />
         <p>Para falar connosco, ligue <Telephone />.</p>
         <a className={styles.primary} href="../">Voltar à Furna</a>
       </div>
@@ -228,28 +266,36 @@ export default function ReservationRequest() {
     <section className={styles.page} id="reservas" aria-labelledby="booking-title">
       <div className={styles.intro}>
         <div>
-          <p className={styles.kicker}>Sala interior · 1 hora</p>
+          <p className={styles.kicker}>{api && <>Passo {contacts ? 2 : 1} de 2 · </>}Sala interior · 1 hora</p>
           <h1 tabIndex={-1} id="booking-title" ref={heading}>{contacts ? 'Os seus contactos' : 'Reservar mesa'}</h1>
         </div>
         <p>Terça a domingo · Hora dos Açores<br />12:00–15:00 &nbsp; / &nbsp; 19:00–22:00</p>
       </div>
 
       {!api ? <p className={styles.notice}>As reservas online estão indisponíveis. Para reservar, ligue <Telephone />.</p> : <>
-        {error && <p ref={notice} className={styles.notice} role="alert" tabIndex={-1}>{error} Para ajuda, ligue <Telephone />.</p>}
+        {error && <p ref={notice} className={styles.notice} role="alert" tabIndex={-1}>{error}</p>}
         <div className={styles.layout}>
           {!contacts && <div className={styles.options}>
             <div className={styles.dateHead}>
               <h2>Dia da visita</h2>
-              <input type="date" aria-label="Data da reserva" min={today} value={date}
-                onChange={event => changeDay(event.target.value)} />
+              <div className={styles.calendar}>
+                <button type="button" disabled={!today || firstDay === today} aria-label="Semana anterior"
+                  onClick={() => changeWeek(-1)}><Icon name="prev" /></button>
+                <input type="date" aria-label="Data da reserva" min={today} value={date}
+                  onChange={event => changeDay(event.target.value)} />
+                <button type="button" disabled={!today} aria-label="Semana seguinte"
+                  onClick={() => changeWeek(1)}><Icon name="next" /></button>
+              </div>
             </div>
-            <div className={styles.days} role="group" aria-label="Próximos sete dias">
+            <div className={styles.days} role="group" aria-label="Escolher dia da visita">
               {today && Array.from({ length: 7 }, (_, index) => {
-                const value = nextDay(today, index), day = dayOf(value), isClosed = closed(value);
-                return <button type="button" key={value} disabled={isClosed} aria-pressed={date === value}
-                  aria-label={longDate.format(day) + (isClosed ? ', encerrado' : '')}
+                const value = nextDay(firstDay, index);
+                if (value.startsWith('+')) return null;
+                const day = dayOf(value), unavailable = closed(value) || value < firstOpen;
+                return <button type="button" key={value} disabled={unavailable} aria-pressed={date === value}
+                  aria-label={longDate.format(day) + (unavailable ? ', encerrado' : '')}
                   onClick={() => changeDay(value)}>
-                  <span>{index === 0 ? 'Hoje' : week[day.getUTCDay()]}</span>
+                  <span>{value === today ? 'Hoje' : week[day.getUTCDay()]}</span>
                   <strong>{day.getUTCDate()}</strong>
                   <span>{months[day.getUTCMonth()]}</span>
                 </button>;
@@ -292,7 +338,7 @@ export default function ReservationRequest() {
 
           <form id="furna-contacts" className={styles.contacts} ref={form} onSubmit={sendRequest} hidden={!contacts}>
             <fieldset disabled={sending || !contacts}>
-              <legend>Onde podemos confirmar a reserva?</legend>
+              <legend>Como podemos entrar em contacto?</legend>
               <label>Nome<input required name="name" autoComplete="name" maxLength={120} /></label>
               <label>Telemóvel<input required type="tel" name="phone" autoComplete="tel" maxLength={30} /></label>
               <label>Email<input required type="email" name="email" autoComplete="email" maxLength={254} /></label>
@@ -332,7 +378,7 @@ export default function ReservationRequest() {
                 {sending ? 'A enviar o pedido…' : 'Enviar pedido de reserva'}
               </button> : <button key="continue" className={styles.primary} type="button" disabled={!canChoose || !hasTime}
                 onClick={() => setContacts(true)}>{time ? 'Continuar para contactos' : 'Escolha um horário'}</button>}
-              <p>A reserva depende de confirmação da Furna. A esplanada funciona sem reservas.</p>
+              <p>O pedido fica a aguardar confirmação da Furna. A esplanada funciona sem reservas.</p>
             </div>
           </div>
         </div>

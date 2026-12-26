@@ -8,3 +8,4 @@ bookings.sqlite*
 
 .wrangler/
 .dev.vars*
+client_secret*.json

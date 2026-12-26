@@ -105,6 +105,10 @@
 .staff-agenda-grid header {display: flex; gap: 12px; justify-content: space-between; margin-bottom: 6px;}
 .staff-group {border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px;}
 .staff-group .staff-actions {justify-content: space-between; margin-bottom: 10px;}
+.staff-email {max-width: 66ch; overflow-wrap: anywhere;}
+.staff-email p {line-height: 1.6; margin: .65rem 0 1rem;}
+.staff-email-status {margin: 22px 0;}
+.staff-email .staff-group {margin-top: 28px; padding-top: 22px;}
 .staff .floor {margin: 0; padding-top: 4px; border: 0;}
 .staff .floor-header {align-items: end; margin-bottom: 15px;}
 .staff .floor-note {font-size: 1rem;}
@@ -130,6 +134,7 @@
   .staff-head .staff-brand svg {display:none;}
   .staff-head small {margin-right: auto; max-width: 15ch;}
   .staff .staff-nav {display: grid; grid-template-columns: 1fr 1fr;}
+  .staff .staff-nav button:last-child {grid-column: 1/-1; width:100%;}
   .staff .staff-nav button {padding-inline: 6px;}
   .staff .staff-date-controls, .staff .staff-date-presets, .staff .staff-pending {width: 100%;}
   .staff .staff-pending {justify-content: space-between;}

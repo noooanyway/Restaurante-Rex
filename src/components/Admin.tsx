@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon, Pico } from './Icons';
+import { bookingConfig } from '@/data/booking';
 import FloorPlan from './FloorPlan';
 import TableAgenda from './TableAgenda';
 import ScheduleBlocks from './ScheduleBlocks';
@@ -19,7 +20,7 @@ const states = {
 };
 const views = {
   requests: 'Reservas', agenda: 'Agenda por mesa', floor: 'Planta da sala',
-  blocks: 'Bloqueios', settings: 'Mesas e lugares', manual: 'Nova reserva',
+  blocks: 'Bloqueios', settings: 'Mesas e lugares', emails: 'Emails', manual: 'Nova reserva',
 };
 const timeZone = 'Atlantic/Azores';
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
@@ -43,7 +44,7 @@ type Booking = {
   status: keyof typeof states; table_ids: string;
 };
 type Table = { id: number; seats: number; active: number };
-type Failure = { id: number; reservation_id: string; event: string; attempts: number; state: string };
+type Failure = { id: number; reservation_id: string; event: string; attempts: number; state: string; last_error?: string };
 type Snapshot = { bookings: Booking[]; tables: Table[]; deliveryFailures?: Failure[] };
 type Save = (path: string, method: string, values: object, success: string, after?: () => void) => Promise<void>;
 type Call = (path: string, method?: string, data?: object) => Promise<unknown>;
@@ -98,6 +99,77 @@ export default function Admin() {
       <a className="staff-link" href="../">Voltar ao site</a>
     </div>
   </main>;
+}
+
+type EmailCheck = {
+  enabled: boolean;
+  test: null | { state: string; created_at: number; sent_at: number | null; last_error: string | null };
+};
+
+function EmailSettings({call, version, refresh}: {call: Call; version: number; refresh: () => Promise<void>}) {
+  const [data, setData] = useState<EmailCheck>();
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [sendError, setSendError] = useState('');
+  const test = data?.test;
+  const pending = test?.state === 'queued' || test?.state === 'sending';
+  const path = '/admin/email-queue-test';
+
+  useEffect(() => {
+    if (sending) return;
+    let active = true;
+    let timer: number;
+    async function read() {
+      try {
+        const latest = await call(path) as EmailCheck;
+        if (!active) return;
+        setData(latest);
+        setError('');
+        if (latest.test?.state === 'queued' || latest.test?.state === 'sending') {
+          timer = window.setTimeout(read, 10000);
+        } else if (pending) {
+          await refresh();
+        }
+      } catch (err) {
+        if (active) setError(message(err));
+      }
+    }
+    void read();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [call, pending, refresh, sending, version]);
+
+  async function sendTest() {
+    setSending(true);
+    setSendError('');
+    try {
+      setData(await call(path, 'POST') as EmailCheck);
+    } catch (err) { setSendError(message(err)); }
+    finally { setSending(false); }
+  }
+
+  return <section className="staff-email" aria-labelledby="email-title">
+    <h2 id="email-title">Emails automáticos</h2>
+    <p>O teste segue o mesmo percurso que os avisos de reserva. Só envia uma mensagem para <strong>furna.restaurante00@gmail.com</strong> e não ocupa uma mesa.</p>
+    <div className="staff-result" aria-live="polite">
+      {data && !data.enabled && <p className="admin-alert">Os envios estão desativados na Cloudflare.</p>}
+      {data && !test && <p>Ainda não há registo de testes.</p>}
+      {test && <div className="staff-email-status">
+        <strong>Último teste · {new Date(test.created_at * 1000).toLocaleString('pt-PT', {dateStyle:'medium', timeStyle:'short', timeZone})} (Açores)</strong>
+        {pending ? <p>A aguardar o envio automático. O resultado aparece aqui dentro de um a dois minutos.</p>
+          : test.state === 'sent' ? <p role="status">O Gmail aceitou o envio. Confirma se recebeste a mensagem na caixa da Furna, incluindo o spam.</p>
+          : <p className="admin-alert">{test.last_error || 'Não foi possível confirmar o envio. Verifica a caixa da Furna.'}</p>}
+      </div>}
+      {(sendError || error) && <p role="alert" className="admin-alert">{sendError || error}</p>}
+    </div>
+    <button type="button" disabled={!data?.enabled || sending || pending} onClick={sendTest}>
+      {sending ? 'A pedir o teste…' : pending ? 'Teste em curso…' : 'Enviar email de teste'}
+    </button>
+    <div className="staff-group">
+      <h3>Quem recebe os avisos com o Gmail ativo?</h3>
+      <p>Quando chega um pedido pelo site, a Furna recebe um aviso e o cliente recebe um comprovativo do pedido. A mesa fica pendente até à aprovação.</p>
+      <p>Ao aprovar, recusar ou cancelar, o sistema envia a decisão ao cliente. Nas reservas criadas por telefone, confirma a marcação durante a chamada.</p>
+    </div>
+  </section>;
 }
 
 function Dashboard({session, logout}: {session: string; logout: (expired?: boolean) => void}) {
@@ -215,7 +287,9 @@ function Dashboard({session, logout}: {session: string; logout: (expired?: boole
     setSearch('');
     setView('requests');
   }
-  const showDate = view !== 'settings' && view !== 'manual';
+  const showDate = view !== 'settings' && view !== 'manual' && view !== 'emails';
+  const failures = deliveryFailures.filter(f => f.event !== 'test');
+  const failedTest = deliveryFailures.find(f => f.event === 'test');
   const multi = view === 'requests' && allDays;
   return <main className="admin-page staff">
     <header className="staff-head">
@@ -233,11 +307,16 @@ function Dashboard({session, logout}: {session: string; logout: (expired?: boole
           aria-current={view === key ? 'page' : undefined}
           onClick={() => {setView(key); setFloorStart(undefined); setNotice('');}}>{views[key]}</button>)}
       </nav>
-      {deliveryFailures.length > 0 && <details className="admin-alert">
-        <summary>Emails por verificar ({deliveryFailures.length})</summary>
-        <p>Confirma no Gmail as entregas incertas antes de contactar o cliente. O envio pode ser repetido até cinco vezes em caso de falha.</p>
-        <ul>{deliveryFailures.map(f => <li key={f.id}>
+      {failedTest && view !== 'emails' && <div className="admin-alert">
+        <strong>Último teste de email sem confirmação.</strong> {failedTest.last_error}
+        <button className="staff-text" onClick={() => setView('emails')}>Ver emails</button>
+      </div>}
+      {failures.length > 0 && <details className="admin-alert">
+        <summary>Emails por verificar ({failures.length})</summary>
+        <p>Confirma no Gmail as entregas incertas antes de contactar o cliente. Em caso de falha, há até cinco tentativas de envio.</p>
+        <ul>{failures.map(f => <li key={f.id}>
           {bookings.find(b => b.id === f.reservation_id)?.name || f.reservation_id} · {mailEvents[f.event] || f.event} · {f.state === 'uncertain' || f.state === 'sending' ? 'Entrega incerta' : count(f.attempts, 'tentativa')}
+          {f.last_error && <p>{f.last_error}</p>}
           {bookings.some(b => b.id === f.reservation_id) && <button className="staff-text" onClick={() => {showRequests(true); setSearch(f.reservation_id);}}>Ver reserva</button>}
         </li>)}</ul>
       </details>}
@@ -310,6 +389,7 @@ function Dashboard({session, logout}: {session: string; logout: (expired?: boole
         </form>
       </section>}
       {view === 'settings' && <TableSettings tables={tables} save={save} busy={busy} />}
+      {view === 'emails' && <EmailSettings call={call} version={version} refresh={refresh} />}
     </>}
   </main>;
 }
@@ -426,9 +506,15 @@ function RequestCard({booking: b, save, call, busy, onMove, onFloor}: {
 
 function TableSettings({tables, save, busy}: {tables: Table[]; save: Save; busy: boolean}) {
   const active = tables.filter(t => t.active);
+  const seats = active.reduce((n, t) => n + t.seats, 0);
+  const usual = bookingConfig.tables.reduce((n, t) => n + t.seats, 0);
   return <section>
     <h2>Mesas interiores</h2>
-    <p>{active.length} mesas ativas · {active.reduce((n, t) => n + t.seats, 0)} lugares</p>
+    <p>{active.length} mesas ativas · {seats} lugares</p>
+    {seats > usual && <p className="admin-alert">
+      A sala tem habitualmente {usual} lugares e as reservas online estão a contar com {seats}.
+      Confirma se as mesas extra devem ficar ativas.
+    </p>}
     <form className="staff-add" onSubmit={e => {
       e.preventDefault();
       void save('/admin/tables', 'POST', {seats: Number(new FormData(e.currentTarget).get('seats'))}, 'Mesa adicionada.');
