@@ -12,7 +12,7 @@ type Access = {
 };
 type Result = {access:Access|null;token?:string};
 type EntryProps = {
-  call:Call; invitation:string; close:()=>void; enter:(manager:Manager)=>void;
+  call:Call; invitation:string; close:()=>void; enter:(manager:Manager)=>Promise<void>;
   busy:boolean; setBusy:(value:boolean)=>void; report:(text:string)=>void;
 };
 const unsupported = 'Abre esta página no Safari, Chrome ou Edge atualizado, num dispositivo com bloqueio de ecrã.';
@@ -49,7 +49,7 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
       } else {
         const result = await call('/admin/passkey/login-options','POST',{}) as {options:PublicKeyCredentialRequestOptionsJSON};
         const response = await startAuthentication({optionsJSON:result.options});
-        enter(await call('/admin/passkey/login','POST',{response}) as Manager);
+        await enter(await call('/admin/passkey/login','POST',{response}) as Manager);
       }
     } catch (err) {
       report(err instanceof Error && ['WebAuthnError','NotAllowedError','AbortError','InvalidStateError','SecurityError'].includes(err.name)

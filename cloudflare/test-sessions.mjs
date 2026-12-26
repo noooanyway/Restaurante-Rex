@@ -60,7 +60,20 @@ try {
   // never extend the shift, or revive a session that is already locked.
   idle(phone,1710);
   const prior = read(phone);
+  const ownerResume = await check(owner,null);
+  assert.equal(ownerResume.role,'owner');
+  assert.equal(ownerResume.name,null);
   const poll = await check(phone,null);
+  assert.equal(poll.role,'manager');
+  assert.equal(poll.name,'Gestora');
+  assert.equal(poll.idleSeconds,1800);
+  assert.ok(poll.remaining>0 && poll.remaining<=28800);
+  assert.equal(poll.session,undefined);
+  assert.equal(read(phone).started_at,prior.started_at);
+  assert.equal(read(phone).expires_at,prior.expires_at);
+  const afterRefresh = await call(owner,'sessions');
+  assert.deepEqual(afterRefresh.users,status.users);
+  assert.equal(afterRefresh.sessions.length,3);
   assert.ok(poll.idleRemaining<=90 && poll.idleRemaining>0);
   await call(phone,'blocks?date=2027-02-02');
   assert.equal(read(phone).last_activity,prior.last_activity);
@@ -70,6 +83,7 @@ try {
   assert.ok(read(phone).last_activity>prior.last_activity);
   assert.equal(read(phone).expires_at,prior.expires_at);
   idle(phone,1800);
+  await check(phone,null,401);
   await check(phone,0,401);
   await call(phone,'blocks?date=2027-02-02',null,401);
   assert.equal((await call(owner,'sessions')).sessions.length,2);
@@ -82,10 +96,12 @@ try {
 
   const tablet = await issueManagerSession(env,staff,'iPad Safari/12');
   await call(owner,'sessions/end',{id:key(pc)});
+  await check(pc,null,401);
   await check(pc,0,401);
   await call(pc,'blocks?date=2027-02-02',null,401);
   await check(tablet,null);
   await call(tablet,'session/logout',{});
+  await check(tablet,null,401);
   await check(tablet,0,401);
   const closed = await call(owner,'sessions');
   assert.equal(closed.sessions.length,1);

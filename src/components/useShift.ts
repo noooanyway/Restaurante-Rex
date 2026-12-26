@@ -2,20 +2,20 @@ import { useEffect, useState } from 'react';
 import type { Call } from './staff';
 
 export type Login = { session:string; expiresIn:number; idleSeconds:number; name?:string };
-export type Shift = Login & { started:number };
+export type Shift = Login & { started:number; idleRemaining?:number; temporary?:boolean };
 export type EndReason = 'exit'|'idle'|'limit'|'ended';
 type Check = {remaining:number;idleRemaining:number};
 
-// Keep the signed credential only in the open page. The server independently
-// enforces both limits, even if the browser suspends timers or loses connectivity.
+// A restored page gets only the time left on the server. Real input resets
+// the inactivity timer but cannot move the original end of the shift.
 export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>void) {
   const [warning,setWarning] = useState('');
   const [offline,setOffline] = useState(false);
   useEffect(()=>{
     const idleMs = (shift.idleSeconds ?? 1800)*1000;
     let absoluteEnd = shift.started+shift.expiresIn*1000;
-    let lastInput = shift.started;
-    let idleEnd = lastInput+idleMs;
+    let idleEnd = shift.started+(shift.idleRemaining===undefined ? idleMs : shift.idleRemaining*1000);
+    let lastInput = idleEnd-idleMs;
     let reported = lastInput;
     let lastCheck = shift.started;
     let checking = false;
@@ -64,6 +64,8 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
     }
     function interact(event:Event) {
       if (document.hidden || !event.isTrusted) return;
+      if (event instanceof KeyboardEvent && (event.key==='F5' || event.ctrlKey || event.metaKey ||
+        ['Control','Meta','Shift','Alt'].includes(event.key))) return;
       const now = Date.now();
       if (now>=Math.min(absoluteEnd,idleEnd)) {
         event.stopImmediatePropagation();
@@ -81,15 +83,10 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
       if (!document.hidden) void check();
       else if (lastInput>reported) void check(true);
     }
-    function leave() {
-      if (!stopped) { stopped=true; logout('exit'); }
-    }
-
     const events = ['keydown','pointerdown','wheel','touchstart','input','click'];
     for (const name of events) window.addEventListener(name,interact,{capture:true,passive:true});
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
-    window.addEventListener('pagehide',leave);
     const poll = window.setInterval(()=>void check(),30000);
     inspect();
     return ()=>{
@@ -99,7 +96,6 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
       for (const name of events) window.removeEventListener(name,interact,true);
       document.removeEventListener('visibilitychange',resume);
       window.removeEventListener('online',resume);
-      window.removeEventListener('pagehide',leave);
     };
   },[shift,call,logout]);
   return warning || (offline?'Sem ligação ao servidor. A verificar a sessão assim que a ligação voltar.':'');

@@ -49,7 +49,9 @@ Na revisão, a última publicação confirmada era 5a9a3e3. A página separada, 
 
 **Online** indica que o painel comunicou nos últimos 75 segundos. **Sem sinal recente** pode indicar um separador em segundo plano ou um dispositivo sem rede. A lista atualiza a cada 30 segundos e também por **Atualizar sessões**. A atividade corresponde à última interação comunicada, como um toque, um clique, uma tecla ou o uso da roda do rato. A atualização automática da agenda não prolonga a sessão.
 
-O painel avisa quando faltam dois minutos para o bloqueio ou fim da sessão. Guarda as alterações antes de sair. Depois de bloquear é preciso autenticar de novo. A credencial fica apenas em memória. Fechar ou recarregar a página pede nova entrada. Para atualizar os dados durante o turno usa o botão **Atualizar** do painel.
+**Recarregar a página** no mesmo separador mantém a sessão, a secção e o dia selecionado. O servidor confirma as permissões e o tempo restante antes de mostrar reservas. Recarregar não prolonga as 8 horas nem reinicia os 30 minutos de inatividade. Se a ligação falhar, escolhe **Tentar novamente** quando a Internet voltar. Guarda os formulários antes de recarregar, porque os rascunhos não são conservados.
+
+O painel avisa dois minutos antes do bloqueio ou fim da sessão. Depois de bloquear é preciso entrar de novo. Se o navegador impedir o armazenamento necessário, aparece um aviso e a sessão funciona apenas na página aberta. Em dispositivos partilhados, escolhe sempre **Sair** antes de fechar o separador ou entregar o equipamento à pessoa seguinte.
 
 ## Dar acesso a uma pessoa da equipa
 

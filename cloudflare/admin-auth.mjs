@@ -91,7 +91,10 @@ export async function sessionRequest(request, db, path, identity, send) {
       WHERE id=? AND ${live}
       RETURNING expires_at-unixepoch() AS remaining,last_activity+?-unixepoch() AS idleRemaining`)
       .bind(age,age,identity.id,IDLE_SECONDS).first();
-    return result ? send(200,result) : send(401,{error:'Sessão terminada.'});
+    // A reload reuses this session. The client must recover the role from
+    // the authenticated row, never from a saved flag in the browser.
+    return result ? send(200,{...result,role:identity.role,name:identity.name,...sessionLimits})
+      : send(401,{error:'Sessão terminada.'});
   }
   if (identity.role!=='owner') return send(403,{error:'Função reservada ao proprietário.'});
   if (request.method==='GET' && path==='/admin/sessions') {

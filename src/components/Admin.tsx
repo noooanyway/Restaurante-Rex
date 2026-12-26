@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon, Pico } from './Icons';
 import { Island } from './Engravings';
 import StaffIcon from './StaffIcon';
@@ -14,6 +15,7 @@ import ScheduleBlocks from './ScheduleBlocks';
 import { clock, displayDate, message, shift, today, type Booking, type Call, type Snapshot } from './staff';
 import { DeviceEntry, OwnerAccess } from './StaffAccess';
 import { useShift, type EndReason, type Login, type Shift } from './useShift';
+import { forgetShift, readPage, readShift, rememberPage, rememberShift } from './shiftStorage';
 import './admin.css';
 import './staff-access.css';
 
@@ -46,25 +48,79 @@ async function request(path: string, method = 'GET', data?: object, session?: st
 
 export default function Admin() {
   const [shift,setShift] = useState<Shift>();
+  const [recovery,setRecovery] = useState<'checking'|'unavailable'|'done'>('checking');
+  const [retry,setRetry] = useState(0);
   const current = useRef('');
-  function enter(data:Login) {
+  async function enter(data:Login) {
+    const started = Date.now();
+    const saved = await rememberShift(data.session,data.expiresIn);
     current.current = data.session;
-    setShift({...data,started:Date.now()});
+    setShift({...data,started,temporary:!saved});
     setInvitation('');
     setError('');
   }
   const [invitation, setInvitation] = useState('');
-  useEffect(()=>{
-    const match = /^#convite=(.*)$/.exec(window.location.hash);
-    if (!match) return;
-    window.history.replaceState(window.history.state,'',window.location.pathname);
-    setInvitation(match[1] || 'invalid');
-  },[]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(()=>{
+    const match = /^#convite=(.*)$/.exec(window.location.hash);
+    let cancelled = false;
+    async function restore() {
+      let denied = false;
+      try {
+        const token = await readShift();
+        if (cancelled) return;
+        if (token) {
+          const started = Date.now();
+          const data = await request('/admin/session/check','POST',{activityAge:null},token,()=>{denied=true;});
+          if (cancelled) return;
+          if (!['owner','manager'].includes(data.role) || (data.role==='manager' && !data.name) ||
+              !Number.isFinite(data.remaining) || !Number.isFinite(data.idleRemaining) ||
+              !Number.isFinite(data.idleSeconds)) throw Error('Sessão inválida.');
+          if (Math.min(data.remaining,data.idleRemaining)*1000<=Date.now()-started) {
+            denied=true;
+            throw Error('Sessão expirada.');
+          }
+          current.current = token;
+          setShift({session:token,started,name:data.role==='manager'?data.name:undefined,
+            expiresIn:data.remaining,idleSeconds:data.idleSeconds,idleRemaining:data.idleRemaining});
+        }
+        setRecovery('done');
+      } catch {
+        if (cancelled) return;
+        if (!denied) { setRecovery('unavailable'); return; }
+        forgetShift();
+        setError('A sessão terminou. Volta a entrar para continuar.');
+        setRecovery('done');
+      }
+    }
+    if (match) {
+      window.history.replaceState(window.history.state,'',window.location.pathname);
+      setInvitation(match[1] || 'invalid');
+      setRecovery('done');
+    } else if (!invitation && !current.current) void restore();
+
+    // Never show a stale dashboard restored from the browser's back/forward cache.
+    function hide(event:PageTransitionEvent) {
+      if (!event.persisted || !current.current) return;
+      current.current = '';
+      flushSync(()=>{setShift(undefined);setRecovery('checking');});
+    }
+    function show(event:PageTransitionEvent) {
+      if (event.persisted && !invitation && !current.current) setRetry(n=>n+1);
+    }
+    window.addEventListener('pagehide',hide);
+    window.addEventListener('pageshow',show);
+    return ()=>{
+      cancelled=true;
+      window.removeEventListener('pagehide',hide);
+      window.removeEventListener('pageshow',show);
+    };
+  },[retry,invitation]);
   const logout = useCallback((reason:EndReason='exit')=>{
     if (!shift || current.current!==shift.session) return;
     current.current = '';
+    forgetShift();
     setShift(undefined);
     const notices = {
       idle:'Painel bloqueado após 30 minutos sem atividade. Volta a entrar para continuar.',
@@ -85,7 +141,7 @@ export default function Admin() {
     setError('');
     try {
       const data = await request('/admin/login', 'POST', { password: form.get('password'), code: form.get('code') });
-      enter(data);
+      await enter(data);
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
@@ -102,6 +158,12 @@ export default function Admin() {
       <div className="login-form">
         <span className="staff-eyebrow">{invitation?'Convite da Furna':'Proprietário'}</span>
         <h1>{invitation?'Acesso à equipa':'Gestão de reservas'}</h1>
+        {recovery==='checking' ? <p role="status">A verificar a sessão…</p> :
+        recovery==='unavailable' ? <div className="device-entry">
+          <p role="alert">Não foi possível verificar a sessão. Confirma a ligação à Internet e tenta novamente.</p>
+          <button onClick={()=>{setRecovery('checking');setRetry(n=>n+1);}}>Tentar novamente</button>
+          <button className="staff-text" onClick={()=>{forgetShift();setRecovery('done');}}>Esquecer sessão neste separador</button>
+        </div> : <>
         {!invitation && <form onSubmit={login}>
           <label>Chave de acesso<input type="password" name="password" autoComplete="current-password" required /></label>
           <label>Código da aplicação<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required />
@@ -113,6 +175,7 @@ export default function Admin() {
           close={()=>{setInvitation('');setError('');}}
           enter={enter}/>
         {error && <p role="alert" className="admin-alert">{error}</p>}
+        </>}
         <a className="staff-link" href="../">Voltar ao site</a>
       </div>
     </section>
@@ -121,8 +184,18 @@ export default function Admin() {
 
 function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:EndReason)=>void}) {
   const {session,name:manager} = sessionInfo;
-  const [view, setView] = useState<View>('service');
-  const [date, setDate] = useState(today);
+  const [initial] = useState(()=>{
+    const saved = readPage();
+    const allowed = groups.filter(group=>!manager || !group.entries.includes('access'));
+    const view = allowed.flatMap(group=>group.entries).find(key=>key===saved.view) ?? 'service';
+    const day = saved.date || '';
+    const parsed = new Date(day+'T12:00:00Z');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString().slice(0,10)===day ? day : today();
+    return {view,date};
+  });
+  const [view, setView] = useState<View>(initial.view);
+  const [date, setDate] = useState(initial.date);
   const [query, setQuery] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [updated, setUpdated] = useState('');
@@ -160,8 +233,12 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   },[load]);
 
   useEffect(() => {
-    void reload(today());
-  },[reload]);
+    void reload(initial.date);
+  },[reload,initial.date]);
+
+  useEffect(()=>{
+    if (snapshot) rememberPage(view,date);
+  },[view,date,snapshot]);
 
   // A background read must never reset forms or overwrite a newer action.
   useEffect(() => {
@@ -285,6 +362,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
           </div>}
         </div>
         {warning && <p role="alert" className="staff-notice shift-warning">{warning}</p>}
+        {sessionInfo.temporary && <p role="status" className="staff-notice">O navegador não conseguiu guardar esta sessão. Se recarregares a página, terás de voltar a entrar.</p>}
         {busy && <p role="status" className="staff-loading">A atualizar…</p>}
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
