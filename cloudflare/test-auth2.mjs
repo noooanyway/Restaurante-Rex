@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {TOTP, Secret} from 'otpauth';
 import {SignJWT} from 'jose';
 import worker from './worker.mjs';
-const env={ADMIN_TOKEN:'chave-local-de-teste',ADMIN_TOTP_SECRET:'JBSWY3DPEHPK3PXP',ADMIN_SESSION_SECRET:'sessao-local-segredo-com-mais-de-32-caracteres',ADMIN_LIMIT:{limit:async()=>({success:true})},DB:{prepare(sql){return {sql}},async batch(){return [{results:[]},{results:[]},{results:[]}]}}};
+const env={ADMIN_TOKEN:'chave-local-de-teste',ADMIN_TOTP_SECRET:'JBSWY3DPEHPK3PXP',ADMIN_SESSION_SECRET:'sessao-local-segredo-com-mais-de-32-caracteres',ADMIN_LIMIT:{limit:async()=>({success:true})},DB:{prepare(sql){return {sql,bind(){return this}}},async batch(){return [{results:[]},{results:[]},{results:[]},{results:[{total:0}]}]}}};
 const origin='https://noooanyway.github.io';
 const code=new TOTP({secret:Secret.fromBase32(env.ADMIN_TOTP_SECRET)}).generate();
 const login=(password,code,requestOrigin=origin)=>worker.fetch(new Request('https://example.test/admin/login',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify({password,code})}),env);

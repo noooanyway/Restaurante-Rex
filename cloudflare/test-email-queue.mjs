@@ -7,7 +7,7 @@ import { issueAdminSession } from './admin-auth.mjs';
 import worker, { processOutbox } from './worker.mjs';
 
 const db = new DatabaseSync(':memory:');
-for (const file of ['schema.sql', 'migration-002.sql', 'migration-003.sql', 'migration-006.sql']) {
+for (const file of ['schema.sql', 'migration-002.sql', 'migration-003.sql', 'migration-005.sql', 'migration-006.sql']) {
   db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
 }
 const secret = new Secret();

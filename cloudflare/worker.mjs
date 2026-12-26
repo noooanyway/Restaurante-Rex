@@ -6,6 +6,39 @@ const enc = new TextEncoder();
 const validEmail=v=>typeof v==='string'&&v.length<=254&&/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(v);
 const validPhone=v=>typeof v==='string'&&/^\+?[\d\s()-]{7,30}$/.test(v)&&v.replace(/\D/g,'').length>=7&&v.replace(/\D/g,'').length<=15;
 async function sameSecret(a,b){if(!a||!b)return false;const [x,y]=await Promise.all([crypto.subtle.digest('SHA-256',enc.encode(a)),crypto.subtle.digest('SHA-256',enc.encode(b))]);const x8=new Uint8Array(x),y8=new Uint8Array(y);let difference=0;for(let i=0;i<x8.length;i++)difference|=x8[i]^y8[i];return difference===0;}
+
+function adminBookings(db, today, date, id) {
+ // Only scan history for the recent list, selected day and upcoming work.
+ const candidates = id ? 'candidates AS (SELECT id FROM reservations WHERE id=?)' : `
+  recent AS (SELECT id FROM reservations ORDER BY date DESC,time,id LIMIT 500),
+  candidates AS (
+   SELECT id FROM recent
+   UNION SELECT id FROM reservations WHERE date=? OR date>=?
+  )`;
+ const priority = id ? '' : `WHERE date=? OR (date>=? AND status='pending')
+  OR needs_contact=1 OR id IN (SELECT id FROM recent)`;
+ // History IDs resolve events in the same second. An initial phone booking
+ // has no status change, but a later change to its schedule needs a call.
+ const query = db.prepare(`WITH ${candidates}, flagged AS (
+  SELECT r.id,r.date,r.time,r.name,r.phone,r.email,r.people,r.children,r.babies,r.chair,r.message,
+   CASE WHEN r.status='pending' AND r.expires_at<=unixepoch() THEN 'expired' ELSE r.status END AS status,
+   r.table_ids,r.expires_at,c.actor AS contacted_by,c.created_at AS contacted_at,
+   substr(c.action,length('Cliente contactado por ')+1) AS contact_channel,
+   CASE WHEN r.date>=? AND r.status IN ('approved','rejected','cancelled') AND EXISTS (
+    SELECT 1 FROM reservation_history h
+    WHERE h.reservation_id=r.id AND h.id>coalesce(c.id,0)
+     AND (h.action GLOB ('Estado: * → ' || r.status)
+       OR (r.status='approved' AND h.action='Data, hora ou grupo alterados'))
+   ) THEN 1 ELSE 0 END AS needs_contact
+  FROM candidates p JOIN reservations r ON r.id=p.id
+  LEFT JOIN reservation_history c ON c.id=(
+   SELECT id FROM reservation_history WHERE reservation_id=r.id
+    AND action GLOB 'Cliente contactado por *' ORDER BY id DESC LIMIT 1
+  )
+ ) SELECT * FROM flagged ${priority} ORDER BY date DESC,time,id`);
+ return id ? query.bind(id,today) : query.bind(date,today,today,date,today);
+}
+
 export default {
  async scheduled(_event,env,ctx){ctx.waitUntil(processOutbox(env));},
  async fetch(request,env){
@@ -131,11 +164,23 @@ export default {
  if(request.method==='POST'&&path==='/admin/tables'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!Number.isInteger(data.seats)||data.seats<1||data.seats>20)return send(400,{error:'Capacidade inválida.'});await env.DB.prepare('INSERT INTO dining_tables(seats) VALUES (?)').bind(data.seats).run();return send(201,{ok:true});}
  if(request.method==='PATCH'&&path==='/admin/bookings'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!['approved','rejected','cancelled'].includes(data.status)||typeof data.id!=='string')return send(400,{error:'Estado inválido.'});const previous=data.status==='cancelled'?'approved':'pending';const result=await env.DB.prepare("UPDATE reservations SET status=? WHERE id=? AND status=? AND (status<>'pending' OR expires_at IS NULL OR expires_at>unixepoch())").bind(data.status,data.id,previous).run();if(!result.meta.changes)return send(409,{error:'Pedido inexistente ou já alterado.'});return send(200,{ok:true});}
  if(request.method!=='GET'||path!=='/admin')return send(404,{error:'Não encontrado.'});
- const [bookings,tables,delivery]=await env.DB.batch([env.DB.prepare("SELECT id,date,time,name,phone,email,people,children,babies,chair,message,CASE WHEN status='pending' AND expires_at IS NOT NULL AND expires_at<=unixepoch() THEN 'expired' ELSE status END AS status,table_ids,expires_at FROM reservations ORDER BY date DESC,time LIMIT 500"),env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),env.DB.prepare(`SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox
+ const params=new URL(request.url).searchParams;
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Atlantic/Azores'}).format(new Date());
+ const date=params.get('date')??today,id=params.get('id');
+ const day=new Date(date+'T12:00:00Z');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(day.getTime())||day.toISOString().slice(0,10)!==date)return send(400,{error:'Data inválida.'});
+ if(id!==null&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return send(400,{error:'Reserva inválida.'});
+ const [bookings,tables,delivery,count]=await env.DB.batch([
+  adminBookings(env.DB,today,date,id?.toLowerCase()),
+  env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),
+  env.DB.prepare(`SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox
   WHERE (event<>'test' OR id=(SELECT max(id) FROM gmail_outbox WHERE event='test'))
   AND (state IN ('failed','uncertain') OR (state='queued' AND last_error IS NOT NULL) OR (state='sending' AND next_attempt_at<=unixepoch()))
-  ORDER BY id DESC LIMIT 100`)]);
- return send(200,{bookings:bookings.results,tables:tables.results,deliveryFailures:delivery.results});
+  ORDER BY id DESC LIMIT 100`),
+  env.DB.prepare('SELECT count(*) AS total FROM reservations')
+ ]);
+ return send(200,{bookings:bookings.results,tables:tables.results,deliveryFailures:delivery.results,
+  truncated:id===null && bookings.results.length<count.results[0].total});
 }};
 
 // Gmail has no send idempotency key: interrupted sends require manual inspection.

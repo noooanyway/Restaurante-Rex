@@ -1,31 +1,30 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icons';
+import { people, periods, Restrictions, seats, state, useRoomDay, type RoomTable } from './TableAgenda';
+import { clock, endTime as end, message, today } from './staff';
 
-type Table = { id: number; seats: number; x: number | null; y: number | null };
-type Booking = { id: string; name: string; time: string; people: number; status: string; table_ids: string };
-type Floor = { tables: Table[]; bookings: Booking[] };
 type Props = {
   call: (path: string, method?: string, data?: object) => Promise<unknown>;
   version: number;
   onAssigned: () => Promise<void>;
   serviceDate: string;
   initial?: { time: string; id: string };
+  onOpen?: (id: string) => void;
 };
 
 const times = [12, 19].flatMap(hour => Array.from({ length: 9 }, (_, i) =>
   `${hour + Math.floor(i / 4)}:${String(i % 4 * 15).padStart(2, '0')}`));
-const assigned = (booking: Booking): number[] => JSON.parse(booking.table_ids || '[]') || [];
 const key = (x: number, y: number) => y * 12 + x;
-const state = (b: Booking) => b.status === 'pending' ? 'Pendente' : 'Confirmada';
 
 // Place saved positions first. An extra table must not hide one already moved into its default cell.
-function positions(tables: Table[]) {
-  const cells = new Map<number, Table>();
-  const remaining: Table[] = [];
+function positions(tables: RoomTable[]) {
+  const cells = new Map<number, RoomTable>();
+  const remaining: RoomTable[] = [];
   for (const table of tables) {
     const { x, y } = table;
-    if (x !== null && y !== null && !cells.has(key(x, y))) cells.set(key(x, y), table);
+    if (x != null && y != null && !cells.has(key(x, y))) cells.set(key(x, y), table);
     else remaining.push(table);
   }
   for (const table of remaining) {
@@ -38,164 +37,222 @@ function positions(tables: Table[]) {
   return cells;
 }
 
-export default function FloorPlan({ call, version, onAssigned, serviceDate, initial }: Props) {
-  const [time, setTime] = useState(initial?.time || times[0]);
-  const [floor, setFloor] = useState<Floor | null>(null);
-  const [selection, setSelection] = useState<number[]>([]);
-  const [booking, setBooking] = useState('');
+export default function FloorPlan(props: Props) {
+  // Opening a different day or an explicit group starts a fresh assignment.
+  return <Room key={props.serviceDate + '/' + (props.initial?.id ?? '')} {...props}/>;
+}
+
+function Room({call, version, onAssigned, serviceDate, initial, onOpen}: Props) {
+  const {day, loading, reload} = useRoomDay(call, serviceDate, version);
+  const [time, setTime] = useState(initial?.time);
+  const [now] = useState(() => serviceDate === today() ? clock() : '00:00');
+  const [booking, setBooking] = useState(initial?.id || '');
+  const [draft, setDraft] = useState<{ids: number[]; version: number}>();
   const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [layout, setLayout] = useState(false);
+  const [list, setList] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const requested = useRef(initial?.id);
+  const [moving, setMoving] = useState<number | null>(null);
   const firstSelected = useRef<HTMLButtonElement>(null);
+  const group = day?.bookings.find(b => b.id === booking);
+  const selected = (draft?.version === version ? draft.ids : group?.ids) ?? [];
+  const changed = group && (group.ids.length !== selected.length || group.ids.some(id => !selected.includes(id)));
+  const next = day?.bookings.find(b => end(b.time) > now);
+  const start = group?.time || time || next?.time || day?.bookings[0]?.time || times.find(t => end(t) > now) || times[times.length - 1];
+  const finish = end(start);
+  const index = times.indexOf(start);
 
-  useEffect(() => { setNotice(''); }, [serviceDate, time]);
   useEffect(() => {
-    let active = true;
-    setFloor(null);
-    setLoading(true);
-    call(`/admin/floor?date=${serviceDate}&time=${time}`).then(result => {
-      if (!active) return;
-      const data = result as Floor;
-      const match = data.bookings.find(b => b.id === requested.current);
-      setFloor(data);
-      setBooking(match?.id || '');
-      setSelection(match ? assigned(match) : []);
-      if (match) requestAnimationFrame(() => firstSelected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-      requested.current = undefined;
-    }).catch(() => {
-      if (active) setNotice('Não foi possível carregar as mesas. Seleciona Atualizar para tentar de novo.');
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [serviceDate, time, version, revision, call]);
+    if (group && firstSelected.current) firstSelected.current.scrollIntoView({block:'nearest', inline:'nearest'});
+  }, [group]);
 
-  const group = floor?.bookings.find(b => b.id === booking);
-  const capacity = floor?.tables.filter(t => selection.includes(t.id)).reduce((n, t) => n + t.seats, 0) ?? 0;
-  const changed = group && (assigned(group).length !== selection.length || assigned(group).some(id => !selection.includes(id)));
-  const cells = positions(floor?.tables || []);
+  if (loading) return <p role="status" id="floor-title">A carregar a sala…</p>;
+  if (!day) return <p role="alert">Não foi possível carregar a sala. <button className="staff-outline" onClick={reload}>Tentar novamente</button></p>;
+  if (!day.tables.length) return <p>Não há mesas ativas. Consulta as definições de mesas e lugares.</p>;
+
+  const {tables, bookings} = day;
+  const capacity = tables.reduce((sum,t) => selected.includes(t.id) ? sum + t.seats : sum, 0);
+  const cells = positions(tables);
   const columns = Math.min(12, Math.max(4, ...Array.from(cells.keys(), id => id % 12 + (layout ? 2 : 1))));
   const rows = Math.min(12, Math.max(3, ...Array.from(cells.keys(), id => Math.floor(id / 12) + (layout ? 2 : 1))));
-  const occupants = (id: number) => floor?.bookings.filter(b => assigned(b).includes(id)) || [];
-  const free = floor?.tables.filter(t => !occupants(t.id).length).length || 0;
+  const compact = list && !layout;
+  const visible = bookings.filter(b => b.time < finish && end(b.time) > start);
+  const busy = new Set(visible.flatMap(b => b.ids));
+  const free = tables.filter(t => !busy.has(t.id)).length;
+  const occupants = (id: number) => visible.filter(b => b.ids.includes(id));
+  const discard = () => !changed || window.confirm('Descartar a alteração de mesas que ainda não foi guardada?');
 
-  function choose(id: string) {
-    const target = floor?.bookings.find(b => b.id === id);
+  function choose(id: string, extra?: number) {
+    if (saving || (booking !== id && !discard())) return;
+    const target = bookings.find(b => b.id === id);
     setBooking(id);
-    setSelection(target ? assigned(target) : []);
+    if (target) setTime(target.time);
+    setDraft(target && extra ? {ids:Array.from(new Set([...(booking === id ? selected : target.ids), extra])), version} : undefined);
+    setNotice('');
+  }
+
+  function changeTime(value: string) {
+    if (saving || !discard()) return;
+    setTime(value);
+    setBooking('');
+    setDraft(undefined);
     setNotice('');
   }
 
   async function move(id: number, x: number, y: number) {
-    if (loading || x < 0 || x > 11 || y < 0 || y > 11) return;
-    if (cells.has(key(x, y))) return setNotice('Esta posição já está ocupada.');
-    setLoading(true);
+    if (saving || x < 0 || x > 11 || y < 0 || y > 11) return;
+    if (cells.has(key(x, y))) return setNotice('Esta posição já está ocupada. Escolhe um espaço vazio.');
+    setSaving(true);
+    setNotice('');
     try {
       await call('/admin/position', 'POST', { id, x, y });
-      setRevision(n => n + 1);
-      setNotice(`Mesa ${id} movida.`);
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Não foi possível mover a mesa.'); }
-    finally { setLoading(false); }
+      setMoving(null);
+      setNotice('Mesa ' + id + ' movida. A posição ficou guardada para todos os dias.');
+      reload();
+    } catch (error) { setNotice(message(error)); }
+    finally { setSaving(false); }
   }
 
   async function save() {
-    if (loading || !group || !selection.length || capacity < group.people) return;
-    setLoading(true);
+    if (saving || !group || !changed || !selected.length || capacity < group.people) return;
+    setSaving(true);
+    setNotice('');
     try {
-      await call('/admin/assign', 'PATCH', { id: booking, tableIds: selection });
-      try { await onAssigned(); setNotice('Atribuição guardada.'); }
-      catch { setNotice('Atribuição guardada. Atualiza o painel para confirmar as mesas.'); setRevision(n => n + 1); }
+      await call('/admin/assign', 'PATCH', {id:booking, tableIds:selected});
+      setDraft(undefined);
+      setBooking('');
+      try { await onAssigned(); setNotice('Mesas guardadas para ' + group.name + ' · ' + selected.join(', ') + '.'); }
+      catch { setNotice('Atribuição guardada. Atualiza o painel para confirmar as mesas.'); reload(); }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Não foi possível guardar.');
-      setRevision(n => n + 1);
-    } finally { setLoading(false); }
+      setDraft(undefined);
+      setNotice(message(error));
+      reload();
+    } finally { setSaving(false); }
   }
 
-  function drop(table: Table | undefined, x: number, y: number) {
+  function drop(table: RoomTable | undefined, x: number, y: number) {
     const id = drag;
     setDrag(null);
-    if (!id || loading) return;
+    if (!id || saving) return;
     if (layout) return void move(id, x, y);
     const groups = table ? occupants(table.id) : [];
     const target = groups.find(b => b.id === booking) || (groups.length === 1 ? groups[0] : undefined);
-    if (groups.length > 1 && !target) return setNotice('Escolhe o grupo que vai receber a mesa.');
-    if (!target || occupants(id).length) return setNotice('Arrasta uma mesa livre para uma mesa do grupo.');
-    setBooking(target.id);
-    setSelection(ids => Array.from(new Set([...(booking === target.id ? ids : assigned(target)), id])));
-    setNotice('Mesa adicionada à seleção. Confirma em Guardar atribuição.');
+    if (groups.length > 1 && !target) return setNotice('Escolhe em «Grupo» qual das reservas vai receber a mesa.');
+    if (!target || busy.has(id)) return setNotice('Arrasta uma mesa sem reservas para uma mesa ocupada.');
+    // The target may begin before or after the displayed window.
+    if (bookings.some(b => b.ids.includes(id) && b.time < end(target.time) && end(b.time) > target.time)) {
+      return setNotice('A mesa ' + id + ' está ocupada durante parte da reserva de ' + target.name + '.');
+    }
+    choose(target.id, id);
   }
 
-  return <section className="floor" aria-labelledby="floor-title">
-    <div className="floor-header">
-      <div><h2 id="floor-title">Planta da sala</h2>
-        <p>{floor ? `${free} de ${floor.tables.length} mesas livres · ${floor.bookings.length} grupos neste período` : 'Sala interior'}</p>
-      </div>
-      <div className="floor-controls">
-        <label>Início do período de 1 hora<select value={time} onChange={e => setTime(e.target.value)}>
-          {times.map(t => <option key={t}>{t}</option>)}
-        </select></label>
-        <button type="button" className="staff-outline" onClick={() => { setLayout(!layout); choose(''); }}>
-          {layout ? 'Concluir organização' : 'Organizar sala'}
-        </button>
-      </div>
+  function tile(table: RoomTable) {
+    const groups = occupants(table.id);
+    const occupied = groups.find(b => b.id === booking) || groups[0];
+    const chosen = group && selected.includes(table.id);
+    const released = occupied && occupied.id === booking && !chosen;
+    return <button draggable={!occupied && !saving && bookings.length > 0} onDragStart={e => {
+      setDrag(table.id); e.dataTransfer.setData('text/plain', String(table.id));
+    }} onDragEnd={() => setDrag(null)}
+      ref={table.id === group?.ids[0] ? firstSelected : undefined}
+      className={'floor-table ' + (occupied?.status || 'free') + (chosen ? ' selected' : '') + (released ? ' released' : '')}
+      aria-pressed={!!chosen} disabled={saving || !bookings.length} onClick={() => {
+        if (occupied && occupied.id !== booking) return choose(occupied.id);
+        if (!group) return setNotice('Para atribuir a mesa ' + table.id + ', começa por escolher o grupo do dia.');
+        setNotice('');
+        const ids = chosen ? selected.filter(id => id !== table.id) : [...selected, table.id];
+        setDraft({ids, version});
+      }}>
+      <span className="floor-number">Mesa {table.id} <small>{seats(table.seats)}</small></span>
+      <span className="floor-customer">{occupied ? occupied.name : chosen ? group.name : 'Sem reserva'}</span>
+      {occupied && <small>{occupied.time} · {people(occupied.people)}</small>}
+      {(occupied || chosen) && <small className="floor-status">{released ? 'A libertar' : occupied ? state(occupied) : 'A juntar'}</small>}
+      {groups.filter(b => b !== occupied).map(b => <small key={b.id}>{b.time} · {b.name} · {people(b.people)} · {state(b)}</small>)}
+      {chosen && <span className="floor-check"><Icon name="check" size={16}/></span>}
+    </button>;
+  }
+
+  return <section className="floor" aria-label="Mesas da sala" id="floor-title">
+    <div className="room-options">
+      {!layout && <>
+        <div className="floor-range">
+          <button className="staff-outline" disabled={saving || index <= 0} aria-label="Horário anterior" onClick={() => changeTime(times[index-1])}><Icon name="prev"/></button>
+          <select aria-label="Período de uma hora" value={start} disabled={saving} onChange={e => changeTime(e.target.value)}>
+            {periods.map(p => <optgroup key={p.name} label={p.name}>
+              {times.filter(t => t >= p.start && t < p.end).map(t => <option key={t} value={t}>{t} – {end(t)}</option>)}
+            </optgroup>)}
+          </select>
+          <button className="staff-outline" disabled={saving || index >= times.length-1} aria-label="Horário seguinte" onClick={() => changeTime(times[index+1])}><Icon name="next"/></button>
+        </div>
+        <select className="floor-groups" aria-label="Grupo a atribuir" value={group?.id || ''} disabled={saving || !bookings.length} onChange={e => choose(e.target.value)}>
+          <option value="">{bookings.length ? 'Escolher grupo do dia' : 'Sem reservas neste dia'}</option>
+          {bookings.map(b => <option key={b.id} value={b.id}>{b.time} · {b.name} · {people(b.people)} · {state(b)}</option>)}
+        </select>
+      </>}
+      {layout && <strong>Posição das mesas</strong>}
+      <button className="staff-outline" disabled={saving} onClick={() => {
+        if (!discard()) return;
+        setLayout(!layout);
+        setMoving(null);
+        setBooking('');
+        setDraft(undefined);
+        setNotice('');
+      }}>{layout ? 'Concluir organização' : 'Organizar sala'}</button>
     </div>
-    {floor && <>
-      {!layout && <label>Grupo a atribuir<select value={booking} onChange={e => choose(e.target.value)}>
-        <option value="">Escolhe um grupo</option>
-        {floor.bookings.map(b => <option key={b.id} value={b.id}>{b.time} · {b.name} · {b.people} pessoas · {state(b)}</option>)}
-      </select></label>}
-      <p className="floor-note">{layout
-        ? 'Arrasta uma mesa para uma posição vazia ou usa as setas. A disposição é partilhada por todas as datas.'
-        : 'Toca numa mesa ocupada para escolher o grupo. Para juntar mesas, toca nas livres ou arrasta uma delas para o grupo.'}</p>
-      {cells.size !== floor.tables.length && <p role="alert">O espaço da planta está esgotado. Consulta as restantes mesas na agenda.</p>}
-      <div className="floor-plan-scroll">
-        <div className="floor-grid physical-grid" style={{gridTemplateColumns:`repeat(${columns}, minmax(140px, 1fr))`}}>
-          {Array.from({length: rows * columns}, (_, i) => {
-            const x = i % columns, y = Math.floor(i / columns);
-            const table = cells.get(key(x, y));
-            const groups = table ? occupants(table.id) : [];
-            const occupied = groups.find(b => b.id === booking) || groups[0];
-            const selected = table && selection.includes(table.id);
-            return <div className={`floor-cell ${layout ? 'editable' : ''}`} key={key(x, y)}
-              onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); drop(table, x, y); }}>
-              {table && (layout ? <div className="floor-move" draggable onDragStart={e => {
-                setDrag(table.id); e.dataTransfer.setData('text/plain', String(table.id));
-              }} onDragEnd={() => setDrag(null)}>
-                <strong>Mesa {table.id}</strong><span>Arrastar para mover</span>
-                <div className="floor-arrows">
-                  {([[0,-1,'cima','↑'],[-1,0,'a esquerda','←'],[1,0,'a direita','→'],[0,1,'baixo','↓']] as const).map(([dx,dy,label,symbol]) =>
-                    <button key={label} aria-label={`Mover mesa ${table.id} para ${label}`}
-                      disabled={loading || x+dx < 0 || x+dx > 11 || y+dy < 0 || y+dy > 11 || cells.has(key(x+dx,y+dy))}
-                      onClick={() => move(table.id,x+dx,y+dy)}>{symbol}</button>)}
-                </div>
-              </div> : <button draggable={!occupied} onDragStart={e => {
-                setDrag(table.id); e.dataTransfer.setData('text/plain', String(table.id));
-              }} onDragEnd={() => setDrag(null)}
-                ref={table.id === selection[0] ? firstSelected : undefined}
-                className={`floor-table ${occupied ? 'occupied ' + occupied.status : 'free'} ${selected ? 'selected' : ''}`}
-                aria-pressed={!!selected} disabled={loading} onClick={() => {
-                  if (occupied && occupied.id !== booking) return choose(occupied.id);
-                  if (!booking) return setNotice('Escolhe primeiro um grupo ou toca numa mesa ocupada.');
-                  setNotice('');
-                  setSelection(ids => ids.includes(table.id) ? ids.filter(id => id !== table.id) : [...ids,table.id]);
-                }}>
-                <span>Mesa {table.id} · {table.seats} lugares</span>
-                <strong>{occupied ? occupied.name : selected ? group?.name : 'Livre'}</strong>
-                <small>{occupied ? `${occupied.people} pessoas · ${occupied.time} · ${state(occupied)}` : selected ? 'Por guardar' : 'Disponível'}</small>
-                {groups.filter(b => b !== occupied).map(b => <small key={b.id}>{b.time} · {b.name} · {b.people} pessoas · {state(b)}</small>)}
-              </button>)}
-              {!table && layout && <span className="floor-empty">{drag ? 'Largar aqui' : ''}</span>}
-            </div>;
-          })}
+    {!layout && <>
+      <Restrictions date={serviceDate} blocks={day.blocks} start={start} finish={finish}/>
+      <div className="floor-tools">
+        <p><strong>{free} de {tables.length}</strong> mesas sem reserva · {visible.length} {visible.length === 1 ? 'grupo' : 'grupos'} neste período</p>
+        <div className="room-switch" role="group" aria-label="Ver mesas">
+          <button aria-pressed={!list} onClick={() => setList(false)}>Planta</button>
+          <button aria-pressed={list} onClick={() => setList(true)}>Lista</button>
         </div>
       </div>
-      {!layout && group && <div className="floor-save">
-        <span><strong>{group.name}</strong> · Mesas {selection.join(', ') || 'por escolher'} · {capacity} lugares para {group.people} pessoas</span>
-        <div className="staff-actions"><button className="staff-outline" disabled={loading} onClick={() => choose('')}>Fechar</button>
-          <button disabled={!changed || capacity < group.people || loading} onClick={save}>Guardar atribuição</button></div>
-      </div>}
     </>}
-    <p role="status">{loading ? 'A atualizar…' : notice}</p>
+    <p className="room-note">{layout
+      ? 'Arrasta a mesa ou toca nela e depois num espaço vazio. Cada movimento altera a sala em todas as datas e fica guardado de imediato.'
+      : group ? 'Toca numa mesa para a juntar ou separar. A seleção cobre a hora completa desta reserva.'
+      : bookings.length ? 'Escolhe um grupo do dia ou toca numa mesa ocupada. Também podes arrastar uma mesa livre para um grupo.'
+      : 'A planta mostra as mesas interiores. Usa «Organizar sala» para mudar as posições.'}</p>
+    {booking && !group && <p role="alert">Esta reserva já não está ativa. Atualiza os dados antes de continuar.</p>}
+    {cells.size !== tables.length && <p role="alert">O espaço da planta está esgotado. Consulta as restantes mesas em Lista.</p>}
+    {notice && <p role="status" className="room-caution">{notice}</p>}
+    <div className={'floor-plan-scroll' + (compact ? ' compact' : '')}>
+      {compact ? <div className="floor-list">{tables.map(t => <div key={t.id}>{tile(t)}</div>)}</div> :
+        <div className={'floor-grid physical-grid' + (layout ? ' editing' : '')}
+          style={{gridTemplateColumns:'repeat(' + columns + ', minmax(0,1fr))', minWidth:columns * 144}}>
+          {Array.from({length:rows * columns}, (_, i) => {
+            const x = i % columns, y = Math.floor(i / columns);
+            const table = cells.get(key(x, y));
+            return <div className="floor-cell" key={key(x, y)}
+              onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); drop(table, x, y);}}>
+              {table && !layout && tile(table)}
+              {table && layout && <button className="floor-move" draggable aria-pressed={moving === table.id} disabled={saving}
+                onClick={() => {setMoving(moving === table.id ? null : table.id); setNotice('');}}
+                onDragStart={e => {setDrag(table.id); e.dataTransfer.setData('text/plain', String(table.id));}}
+                onDragEnd={() => setDrag(null)}>
+                <strong>Mesa {table.id}</strong>
+                <small>{moving === table.id ? 'Escolhe o destino' : 'Tocar ou arrastar'}</small>
+              </button>}
+              {!table && layout && <button className="floor-empty" disabled={saving || !moving}
+                aria-label={'Mover para a linha ' + (y+1) + ', coluna ' + (x+1)}
+                onClick={() => moving && move(moving,x,y)}>{moving || drag ? 'Colocar aqui' : '+'}</button>}
+            </div>;
+          })}
+        </div>}
+    </div>
+    {!layout && group && <div className="floor-save">
+      <div aria-live="polite">
+        <strong>{group.name} · {group.time} – {end(group.time)}</strong>
+        <p>{selected.length ? 'Mesa' + (selected.length === 1 ? ' ' : 's ') + selected.join(', ') : 'Sem mesa'} · {seats(capacity)} para {people(group.people)}</p>
+        {capacity < group.people && <p className="floor-short">Junta mais {seats(group.people-capacity)} para guardar.</p>}
+      </div>
+      <div className="staff-actions">
+        <button className="staff-outline" disabled={saving} onClick={() => choose('')}>{changed ? 'Descartar' : 'Fechar'}</button>
+        {!changed && onOpen && <button disabled={saving} onClick={() => onOpen(group.id)}>Ver reserva</button>}
+        {changed && <button disabled={capacity < group.people || saving} onClick={save}>{saving ? 'A guardar…' : 'Guardar atribuição'}</button>}
+      </div>
+    </div>}
   </section>;
 }

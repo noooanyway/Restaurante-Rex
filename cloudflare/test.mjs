@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {TOTP, Secret} from 'otpauth';
 import worker from './worker.mjs';
 let limited=false,queries=0;
-const env={ENABLE_PUBLIC_BOOKINGS:'true',ADMIN_TOKEN:'senha-teste',ADMIN_LIMIT:{limit:async()=>({success:!limited})},BOOKING_LIMIT:{limit:async()=>({success:true})},DB:{prepare(sql){return {sql}},async batch(){queries++;return [{results:[]},{results:[{id:1,seats:4}]},{results:[]}]}}};
+const env={ENABLE_PUBLIC_BOOKINGS:'true',ADMIN_TOKEN:'senha-teste',ADMIN_LIMIT:{limit:async()=>({success:!limited})},BOOKING_LIMIT:{limit:async()=>({success:true})},DB:{prepare(sql){return {sql,bind(){return this}}},async batch(){queries++;return [{results:[]},{results:[{id:1,seats:4}]},{results:[]},{results:[{total:0}]}]}}};
 let r=await worker.fetch(new Request('https://example.test/admin'),env);assert.equal(r.status,401);assert.equal(queries,0);
 const origin='https://noooanyway.github.io';
 const secret=new Secret();

@@ -1,5 +1,28 @@
-'use client';
 import {useState} from 'react';
-type Event={action:string;actor:string|null;created_at:number};
-type Props={id:string;call:(path:string,method?:string,data?:object)=>Promise<unknown>};
-export default function ReservationHistory({id,call}:Props){const [events,setEvents]=useState<Event[]>([]),[message,setMessage]=useState('');async function load(){try{const r=await call(`/admin/history?id=${encodeURIComponent(id)}`) as {history:Event[]};setEvents(r.history);setMessage('')}catch{setMessage('Não foi possível carregar o histórico.')}}return <details onToggle={e=>{if(e.currentTarget.open)void load()}}><summary>Histórico e contacto com cliente</summary><p>As alterações são registadas automaticamente. Como o acesso é partilhado, a pessoa que contactou deve identificar-se manualmente.</p><form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);try{await call('/admin/contacted','POST',{id,actor:f.get('actor'),channel:f.get('channel')});form.reset();await load();setMessage('Contacto registado.')}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível registar.')}}}><label>Quem contactou<input name="actor" required maxLength={80}/></label><label>Meio<select name="channel"><option value="telefone">Telefone</option><option value="email">Email</option><option value="outro">Outro</option></select></label><button>Registar contacto</button></form><p role="status">{message}</p>{events.length===0?<p>Sem eventos registados.</p>:<ul>{events.map((event,i)=><li key={i}>{new Intl.DateTimeFormat('pt-PT',{timeZone:'Atlantic/Azores',dateStyle:'short',timeStyle:'short'}).format(event.created_at*1000)} · {event.action}{event.actor?` · ${event.actor} (indicado manualmente)`:''}</li>)}</ul>}</details>}
+import {message, states, timeZone, type Call} from './staff';
+
+type Event = {action: string; actor: string | null; created_at: number};
+
+function actionLabel(action: string) {
+  return action.replace(/\b(approved|rejected|cancelled|pending|expired)\b/g, key => states[key as keyof typeof states]);
+}
+
+export default function ReservationHistory({id,call}: {id: string; call: Call}) {
+  const [events, setEvents] = useState<Event[]>();
+  const [error, setError] = useState('');
+  async function load() {
+    setError('');
+    try {
+      const data = await call('/admin/history?id='+encodeURIComponent(id)) as {history: Event[]};
+      setEvents(data.history);
+    } catch (err) { setError(message(err)); }
+  }
+  return <details className="staff-history" onToggle={event => { if (event.currentTarget.open) void load(); }}>
+    <summary>Histórico da reserva</summary>
+    {error ? <p role="alert">{error}</p> : !events ? <p>A carregar…</p> : !events.length ? <p>Sem alterações registadas.</p> :
+      <ol>{events.map((event,i) => <li key={i}>
+        <small>{new Date(event.created_at*1000).toLocaleString('pt-PT', {timeZone, dateStyle:'short', timeStyle:'short'})}</small>
+        {actionLabel(event.action)}{event.actor && ' · ' + event.actor}
+      </li>)}</ol>}
+  </details>;
+}

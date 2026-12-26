@@ -1,73 +1,133 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { bookingConfig } from '@/data/booking';
+import { count, endTime as end, type Booking as BookingDetails } from './staff';
+import './room.css';
 
-type Booking = {
-  id: string; name: string; time: string; people: number; children?: number; babies?: number;
-  chair?: number; message?: string; status: string; table_ids: string;
-};
-type Table = { id: number; seats: number };
+type Booking = Pick<BookingDetails,'id' | 'name' | 'time' | 'people' | 'status' | 'table_ids'>;
+export type RoomTable = { id: number; seats: number; x?: number | null; y?: number | null };
 type Props = {
-  bookings: Booking[]; tables: Table[]; date: string; onOpen: (id: string) => void;
+  bookings: BookingDetails[]; tables: RoomTable[]; date: string; onOpen: (id: string) => void;
   call: (path: string) => Promise<unknown>; version: number;
 };
-type Agenda = { bookings: Booking[]; tables: Table[] };
+type Block = { start: string; end: string };
+type Agenda = { bookings: Booking[]; tables: RoomTable[] };
+type Day = { bookings: (Booking & { ids: number[] })[]; tables: RoomTable[]; blocks: Block[] | null };
 
-const end = (time: string) => `${Number(time.slice(0, 2)) + 1}${time.slice(2)}`;
-const assigned = (b: Booking): number[] => JSON.parse(b.table_ids || '[]') || [];
+export const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+export const people = (n: number) => count(n, 'pessoa');
+export const seats = (n: number) => n + (n === 1 ? ' lugar' : ' lugares');
+export const state = (b: Booking) => b.status === 'pending' ? 'Pendente' : 'Confirmada';
+export const periods = bookingConfig.serviceHours.periods.map((period, index) => ({
+  ...period, name: index === 0 ? 'Almoço' : 'Jantar',
+}));
 
-export default function TableAgenda({bookings, date, onOpen, call, version}: Props) {
-  const [occupiedOnly, setOccupiedOnly] = useState(false);
-  const [agenda, setAgenda] = useState<Agenda>();
-  const [error, setError] = useState(false);
+// Use the same day snapshot for the agenda and the floor. This also lets us check
+// an exact booking interval locally when the group arrives between two slots.
+export function useRoomDay(call: Props['call'], date: string, version: number) {
+  const [revision, setRevision] = useState(0);
+  const [response, setResponse] = useState<{ key: string; day?: Day }>();
+  const key = [date, version, revision].join('/');
   useEffect(() => {
     let live = true;
-    setAgenda(undefined);
-    setError(false);
-    call('/admin/table-agenda?date=' + date)
-      .then(r => {if (live) setAgenda(r as Agenda);})
-      .catch(() => {if (live) setError(true);});
+    async function load() {
+      try {
+        const [result, closures] = await Promise.all([
+          call('/admin/table-agenda?date=' + date) as Promise<Agenda>,
+          (call('/admin/blocks?date=' + date) as Promise<{blocks: Block[]}>).catch(() => null),
+        ]);
+        if (!live) return;
+        const bookings = result.bookings.map(b => ({...b, ids: (JSON.parse(b.table_ids || '[]') || []) as number[]}));
+        setResponse({key, day:{bookings, tables:result.tables, blocks:closures?.blocks ?? null}});
+      } catch { if (live) setResponse({key}); }
+    }
+    void load();
     return () => {live = false;};
-  }, [date, version, call]);
-  if (error) return <p role="alert">Não foi possível carregar a agenda. Seleciona Atualizar para voltar a tentar.</p>;
-  if (!agenda) return <p role="status">A carregar a agenda…</p>;
+  }, [call, date, key]);
+  const current = response?.key === key ? response : null;
+  return { day:current?.day, loading:!current, reload:() => setRevision(n => n + 1) };
+}
+
+export function Restrictions({date, blocks, start, finish}: {
+  date: string; blocks: Block[] | null; start: string; finish: string;
+}) {
+  if (bookingConfig.serviceHours.closedWeekdays.includes(new Date(date + 'T12:00:00Z').getUTCDay())) {
+    return <p className="room-caution">Encerrado à segunda-feira. A sala não aceita reservas neste dia.</p>;
+  }
+  if (!blocks) return <p className="room-caution">Não foi possível verificar os bloqueios. Atualiza o painel antes de marcar uma mesa.</p>;
+  const affected = blocks.filter(b => b.start < finish && b.end > start);
+  if (!affected.length) return null;
+  return <p className="room-caution">Sem novas reservas nos períodos bloqueados · {affected.map(b => b.start + ' – ' + b.end).join(' · ')}</p>;
+}
+
+type Filter = 'all' | 'busy' | 'empty';
+
+export default function TableAgenda({bookings, date, onOpen, call, version}: Props) {
+  const [service, setService] = useState('Dia inteiro');
+  const [filter, setFilter] = useState<Filter>('all');
+  const {day, loading, reload} = useRoomDay(call, date, version);
+  if (loading) return <p role="status">A carregar a agenda…</p>;
+  if (!day) return <p role="alert">Não foi possível carregar a agenda. <button className="staff-outline" onClick={reload}>Tentar novamente</button></p>;
   const details = new Map(bookings.map(b => [b.id, b]));
-  const day = agenda.bookings.map(b => ({ ...details.get(b.id), ...b }));
-  const occupied = new Set(day.flatMap(assigned));
-  const shown = agenda.tables.filter(t => !occupiedOnly || occupied.has(t.id));
-  return <section className="staff-agenda" aria-labelledby="agenda-title">
-    <div className="staff-summary">
-      <h2 id="agenda-title">Agenda por mesa</h2>
-      <p>{day.length} reservas · {day.reduce((n,b) => n + b.people, 0)} pessoas · {occupied.size} de {agenda.tables.length} mesas com reservas</p>
+  const shifts = periods.filter(p => service === 'Dia inteiro' || p.name === service);
+  const groups = day.bookings.filter(b => shifts.some(p => b.time >= p.start && b.time < p.end))
+    .map(b => ({ ...details.get(b.id), ...b }));
+  const used = new Set(groups.flatMap(b => b.ids));
+  const tables = day.tables.filter(t => filter === 'all' || used.has(t.id) === (filter === 'busy'));
+
+  return <section className="staff-agenda" aria-label="Distribuição das reservas por mesa">
+    <div className="agenda-tools">
+      <div className="room-switch" role="group" aria-label="Serviço">
+        {['Dia inteiro', ...periods.map(p => p.name)].map(label =>
+          <button key={label} aria-pressed={label === service} onClick={() => setService(label)}>{label}</button>)}
+      </div>
+      <select aria-label="Filtrar mesas" value={filter} onChange={e => setFilter(e.target.value as Filter)}>
+        <option value="all">Todas as mesas</option>
+        <option value="busy">Com reservas</option>
+        <option value="empty">Sem reservas</option>
+      </select>
     </div>
-    <div className="staff-actions">
-      <button className="staff-outline" aria-pressed={!occupiedOnly} onClick={() => setOccupiedOnly(false)}>Todas as mesas</button>
-      <button className="staff-outline" aria-pressed={occupiedOnly} onClick={() => setOccupiedOnly(true)}>Com reservas</button>
+    <Restrictions date={date} blocks={day.blocks} start={shifts[0].start} finish={shifts[shifts.length - 1].end}/>
+    <div className="agenda-totals" role="status">
+      <p><strong>{groups.length} {groups.length === 1 ? 'reserva' : 'reservas'}</strong> · {people(groups.reduce((n,b) => n + b.people, 0))} · {used.size} de {day.tables.length} mesas com reservas</p>
+      <span className="room-legend"><span>Confirmada</span><span>Pendente</span></span>
     </div>
-    <div className="staff-agenda-grid">
-      {shown.map(t => {
-        const list = day.filter(b => assigned(b).includes(t.id));
-        return <article key={t.id} className={list.length ? 'booked' : ''}>
-          <header><h3>Mesa {t.id}</h3><span>{t.seats} lugares</span></header>
-          {!list.length && <p>Sem reservas neste dia</p>}
-          {list.map(b => <div className="staff-group" key={b.id}>
-            <div className="staff-actions">
-              <strong>{b.time} – {end(b.time)}</strong>
-              <span className={`staff-state ${b.status}`}>{b.status === 'pending' ? 'Pendente' : 'Confirmada'}</span>
-            </div>
-            <p><strong>{b.name}</strong> · {b.people} {b.people === 1 ? 'pessoa' : 'pessoas'}</p>
-            {b.children ? <p>{b.children} {b.children === 1 ? 'criança' : 'crianças'}</p> : null}
-            {b.babies ? <p>{b.babies} {b.babies === 1 ? 'bebé' : 'bebés'}</p> : null}
-            {b.chair ? <p>Cadeira de bebé</p> : null}
-            {b.message && <p>Tem observações</p>}
-            {assigned(b).length > 1 && <p>Mesas {assigned(b).join(', ')}</p>}
-            {details.has(b.id)
-              ? <button className="staff-text" onClick={() => onOpen(b.id)}>Gerir reserva</button>
-              : <small>Detalhes fora da lista de reservas carregadas.</small>}
-          </div>)}
-        </article>;
-      })}
-    </div>
-    {!shown.length && <p>Sem mesas para esta seleção.</p>}
+    {tables.length > 0 ? <div className={'agenda-chart' + (shifts.length === 1 ? ' single' : '')}>
+      <div className="agenda-row agenda-hours" aria-hidden="true">
+        <strong>Mesa</strong>
+        {shifts.map(shift => <div className="agenda-hours-scale" key={shift.start}>
+          <strong>{shift.name}</strong>
+          <div>{[0, 1, 2, 3].map(n => <span key={n}>{Number(shift.start.slice(0, 2)) + n}:00</span>)}</div>
+        </div>)}
+      </div>
+      {tables.map(t => <article key={t.id} className="agenda-row">
+        <header><strong>Mesa {t.id}</strong><small>{seats(t.seats)}</small></header>
+        {shifts.map(shift => {
+          const list = groups.filter(b => b.ids.includes(t.id) && b.time >= shift.start && b.time < shift.end);
+          return <div key={shift.start} className={'agenda-shift' + (list.length ? '' : ' empty')}>
+            {list.map(b => {
+              const extras = [
+                b.children && (b.children === 1 ? '1 criança' : b.children + ' crianças'),
+                b.babies && (b.babies === 1 ? '1 bebé' : b.babies + ' bebés'),
+                b.chair && 'Cadeira de bebé', b.message && 'Com observações',
+                b.ids.length > 1 && 'Mesas ' + b.ids.join(', '),
+              ].filter(Boolean).join(' · ');
+              const label = [b.name, people(b.people), b.time + ' – ' + end(b.time), state(b), extras].filter(Boolean).join(' · ');
+              return <button key={b.id} className={'agenda-event ' + b.status}
+                style={{gridColumn: (1 + (minutes(b.time) - minutes(shift.start)) / 15) + ' / span 4'}}
+                title={label} aria-label={'Gerir reserva de ' + label}
+                onClick={() => onOpen(b.id)}>
+                <span className="agenda-guest"><strong>{b.name}</strong><span>{b.people}<span className="sr-only"> pessoas</span></span></span>
+                <span>{b.time} – {end(b.time)}</span>
+                <span className="agenda-info">{state(b)}{extras && ' · ' + extras}</span>
+              </button>;
+            })}
+          </div>;
+        })}
+        {!used.has(t.id) && <small className="agenda-quiet">Sem reservas</small>}
+      </article>)}
+    </div> : <p className="room-empty">Sem mesas para esta seleção.</p>}
+    {groups.length > 0 && <p className="room-note">Toca numa reserva para abrir a ficha do cliente. Um grupo com várias mesas conta uma só vez no total.</p>}
   </section>;
 }

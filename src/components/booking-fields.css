@@ -1,0 +1,133 @@
+.staff .booking-fields {
+  min-width: 0;
+  container-type: inline-size;
+  --bf-muted: color-mix(in srgb,var(--ink) 76%,white);
+  --bf-wash: color-mix(in srgb,var(--ink) 7%,white);
+}
+.staff .booking-fields .bf-date,
+.staff .booking-fields .bf-heading,
+.staff .booking-fields .bf-extra,
+.staff .booking-fields .bf-party > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.staff .booking-fields .bf-date { align-items: flex-end; gap: 10px; }
+.staff .booking-fields .bf-date label { flex: 1 1 10.5rem; }
+.staff .booking-fields input[type=date] { width: 100%; min-width: 0; margin: 0; }
+.staff .booking-fields .bf-shortcuts { display: flex; gap: 4px; }
+.staff .booking-fields .bf-shortcuts button {
+  padding: 8px 12px;
+  min-height: 44px;
+  font-size: .9rem;
+}
+.staff .booking-fields .bf-shortcuts button[aria-pressed=true] {
+  background: var(--bf-wash);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.staff .booking-fields .bf-party {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 14px;
+  margin: 18px 0 5px;
+}
+.staff .booking-fields .bf-party > div { align-items: stretch; flex-direction: column; }
+.staff .booking-fields .bf-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr) 44px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+}
+.staff .booking-fields .bf-stepper button {
+  padding: 0;
+  min-height: 44px;
+  color: var(--ink);
+  background: transparent;
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+.staff .booking-fields .bf-stepper button:enabled:hover { background: var(--bf-wash); }
+.staff .booking-fields .bf-stepper input {
+  appearance: textfield;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  text-align: center;
+  font: inherit;
+  font-weight: 650;
+  margin: 0;
+}
+.bf-stepper input::-webkit-inner-spin-button, .bf-stepper input::-webkit-outer-spin-button { appearance: none; }
+.staff .booking-fields .bf-extra { margin: 6px 0 10px; }
+.staff .booking-fields .bf-extra output { font-weight: 600; font-size: .95rem; }
+.staff .booking-fields .bf-schedule {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+}
+.staff .booking-fields .bf-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(78px,1fr));
+  gap: 7px;
+  margin: 12px 0 8px;
+}
+.staff .booking-fields .bf-times label {
+  position: relative;
+  display: block;
+  font-weight: 600;
+  font-size: .95rem;
+  text-align: center;
+}
+.staff .booking-fields .bf-times input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.staff .booking-fields .bf-times input:disabled { cursor: not-allowed; }
+.staff .booking-fields .bf-times span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  min-height: 44px;
+}
+.staff .booking-fields .bf-times input:checked + span { color: white; background: var(--ink); }
+.staff .booking-fields .bf-times input:disabled + span {
+  text-decoration: line-through;
+  background: transparent;
+  border-color: transparent;
+  color: var(--bf-muted);
+}
+.staff .booking-fields .bf-times input:enabled:hover + span { border-color: var(--ink); }
+.staff .booking-fields .bf-times input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.staff .booking-fields .bf-info, .staff .booking-fields .bf-issue {
+  font-size: .9rem;
+  color: var(--bf-muted);
+  margin: 10px 0 0;
+}
+.staff .booking-fields .bf-issue button { display: block; padding: 0; }
+@container (max-width: 440px) {
+  .staff .booking-fields .bf-party { grid-template-columns: 1fr; gap: 8px; }
+  .staff .booking-fields .bf-party > div { flex-direction: row; align-items: center; }
+  .staff .booking-fields .bf-stepper { width: 146px; }
+  .staff .booking-fields .bf-times { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .staff .booking-fields .bf-heading .bf-shortcuts { width: 100%; }
+  .staff .booking-fields .bf-shortcuts button { flex: 1; }
+}
+@container (max-width: 390px) {
+  .staff .booking-fields .bf-date .bf-shortcuts { width: 100%; }
+}
