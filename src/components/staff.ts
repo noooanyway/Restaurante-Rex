@@ -16,12 +16,14 @@ export type Booking = {
   id: string; date: string; time: string; name: string; phone: string; email?: string | null;
   people: number; children: number; babies: number; chair: number; message: string;
   status: keyof typeof states; table_ids: string;
-  service_state?: ServiceState | null; service_start?: number | null; duration?: number;
+  service_state?: ServiceState | null; service_start?: number | null; service_end?: number | null; duration?: number;
+  walk_in?: number; created_at?: number | null; expires_at?: number | null;
   needs_contact?: number; contacted_by?: string | null; contacted_at?: number | null; contact_channel?: string | null;
 };
 export type Table = { id: number; seats: number; active: number };
 export type Failure = { id: number; reservation_id: string; event: string; attempts: number; state: string; last_error?: string };
-export type Snapshot = { bookings: Booking[]; tables: Table[]; deliveryFailures?: Failure[]; truncated?: boolean; settings?: ServiceHours };
+export type Block = { start:string; end:string };
+export type Snapshot = { bookings: Booking[]; tables: Table[]; blocks?: Block[]; deliveryFailures?: Failure[]; truncated?: boolean; settings?: ServiceHours };
 export type Call = (path: string, method?: string, data?: object) => Promise<unknown>;
 export const message = (error: unknown) => error instanceof Error && !(error instanceof TypeError)
   ? error.message : 'Falha de ligação. Atualiza os dados antes de repetir a ação.';

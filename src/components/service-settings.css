@@ -18,6 +18,14 @@
 .hours-preview p { margin:0 0 4px }
 .hours-preview>div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; font-size:.95rem }
 .hours-history summary { font-weight:600; cursor:pointer }
+.rule-sheet { display:block }
+.rule-sheet summary { cursor:pointer; font-weight:700; font-size:1.125rem }
+.rule-sheet summary small { margin-left:8px; font-size:.875rem; font-weight:400 }
+.rule-sheet fieldset { display:grid; gap:12px; min-width:0; padding-top:20px }
+.rule-fields { display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr)) }
+.rule-fields label { display:flex; flex-direction:column; justify-content:space-between }
+.rule-sheet p { font-size:.93rem; line-height:1.5 }
+@media(max-width:600px) { .rule-sheet summary small { display:block; margin:4px 0 } }
 .hours-history article,.hours-history>p { border-top:1px solid var(--line); margin-top:16px; padding-top:16px }
 .hours-history article p { margin:4px 0 12px }
 .service-settings :is(.staff-notice,.staff-success,.admin-alert) { margin:0 }

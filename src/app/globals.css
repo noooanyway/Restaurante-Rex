@@ -16,6 +16,7 @@ button, a, input { touch-action:manipulation; }
 ::selection { background:var(--accent); color:white; }
 .skip-link { position:fixed; z-index:50; left:1rem; top:-10rem; padding:1rem; background:var(--ink); color:var(--paper); }
 .skip-link:focus { top:1rem; }
+.skip-link:not(:focus) { clip-path:inset(50%); pointer-events:none }
 @media(prefers-reduced-motion:reduce) {
   html { scroll-behavior:auto; }
   *, *::after, *::before { transition:none!important; animation:none!important; }

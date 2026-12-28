@@ -5,7 +5,7 @@ import { defaultHours, isClosedDay, minutes, type ServiceHours } from '../data/s
 import { active, bookingStatus, count, endTime as end, statusLabels, type Booking as BookingDetails } from './staff';
 import './room.css';
 
-export type RoomBooking = Pick<BookingDetails,'id' | 'name' | 'time' | 'people' | 'status' | 'table_ids' | 'service_state' | 'service_start' | 'duration'>;
+export type RoomBooking = Pick<BookingDetails,'id' | 'name' | 'time' | 'people' | 'status' | 'table_ids' | 'service_state' | 'service_start' | 'service_end' | 'duration' | 'walk_in'>;
 export type RoomTable = { id: number; seats: number; x?: number | null; y?: number | null };
 type Props = {
   bookings: BookingDetails[]; tables: RoomTable[]; date: string; onOpen: (id: string) => void;
@@ -33,19 +33,23 @@ export function periodsFor(settings:ServiceHours, bookings:RoomBooking[]) {
       const until=end(b.time,b.duration);
       if (until>finish) finish=until;
     }
-    return {name:period.name,start,end:finish,tracks:(minutes(finish)-minutes(start))/15};
+    // Walk-ins start on the actual minute, so quarter-hour columns would round them.
+    return {name:period.name,start,end:finish,tracks:minutes(finish)-minutes(start)};
   });
 }
 
 // Use the same day snapshot for the agenda and the floor. This also lets us check
 // an exact booking interval locally when the group arrives between two slots.
-export function useRoomDay(call: Props['call'], date: string, version: number) {
+export function useRoomDay(call: Props['call'], date: string, version: number, pause=false) {
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<{ key: string; day?: Day }>();
   const key = [date, version, revision].join('/');
   useEffect(() => {
     let live = true;
+    let fetching=false;
     async function load() {
+      if (fetching) return;
+      fetching=true;
       try {
         const [result, closures] = await Promise.all([
           call('/admin/table-agenda?date=' + date) as Promise<Agenda>,
@@ -55,10 +59,18 @@ export function useRoomDay(call: Props['call'], date: string, version: number) {
         const bookings = result.bookings.map(b => ({...b, ids: (JSON.parse(b.table_ids || '[]') || []) as number[]}));
         setResponse({key, day:{bookings, tables:result.tables, settings:result.settings, blocks:closures?.blocks ?? null}});
       } catch { if (live) setResponse({key}); }
+      finally { fetching=false; }
     }
     void load();
-    return () => {live = false;};
-  }, [call, date, key]);
+    const tick=()=>{ if (!pause && !document.hidden) void load(); };
+    const timer=window.setInterval(tick,20000);
+    document.addEventListener('visibilitychange',tick);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',tick);
+    };
+  }, [call, date, key, pause]);
   const current = response?.key === key ? response : null;
   return { day:current?.day, loading:!current, reload:() => setRevision(n => n + 1) };
 }
@@ -91,7 +103,7 @@ export default function TableAgenda({bookings, date, onOpen, call, version, sett
   const inUse = groups.filter(active);
   const used = new Set(groups.flatMap(b => b.ids));
   const tables = day.tables.filter(t => filter === 'all' || used.has(t.id) === (filter === 'busy'));
-  const stacked = groups.some(b=>shifts.some(p=>p.name===periodOf(b.time) && (b.duration ?? 60)*4 < p.tracks*15));
+  const stacked = groups.some(b=>shifts.some(p=>p.name===periodOf(b.time) && (b.duration ?? 60)*4 < p.tracks));
 
   return <section className="staff-agenda" aria-label="Distribuição das reservas por mesa">
     <div className="agenda-tools">
@@ -124,7 +136,7 @@ export default function TableAgenda({bookings, date, onOpen, call, version, sett
         {shifts.map(shift => {
           const list = groups.filter(b => b.ids.includes(t.id) && periodOf(b.time)===shift.name);
           return <div key={shift.start} className={'agenda-shift' + (list.length ? '' : ' empty')}
-            style={{gridTemplateColumns:'repeat('+shift.tracks+',minmax(0,1fr))',backgroundSize:400/shift.tracks+'% 100%'}}>
+            style={{gridTemplateColumns:'repeat('+shift.tracks+',minmax(0,1fr))',backgroundSize:6000/shift.tracks+'% 100%'}}>
             {list.map(b => {
               const extras = [
                 b.children && (b.children === 1 ? '1 criança' : b.children + ' crianças'),
@@ -135,7 +147,7 @@ export default function TableAgenda({bookings, date, onOpen, call, version, sett
               const until = end(b.time,b.duration);
               const label = [b.name, people(b.people), b.time + ' – ' + until, state(b), extras].filter(Boolean).join(' · ');
               return <button key={b.id} className={'agenda-event ' + bookingStatus(b)}
-                style={{gridColumn: (1 + (minutes(b.time) - minutes(shift.start)) / 15) + ' / span '+(b.duration ?? 60)/15}}
+                style={{gridColumn: (1 + minutes(b.time) - minutes(shift.start)) + ' / span '+(b.duration ?? 60)}}
                 title={label} aria-label={'Gerir reserva de ' + label}
                 onClick={() => onOpen(b.id)}>
                 <span className="agenda-guest"><strong>{b.name}</strong><span>{b.people}<span className="sr-only"> pessoas</span></span></span>

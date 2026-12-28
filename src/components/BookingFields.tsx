@@ -61,7 +61,7 @@ export function ContactFields({b}: {b?: Contact}) {
     </label>
     <label className="staff-wide">Observações (opcional)
       <textarea name="message" defaultValue={b?.message} rows={2} maxLength={2000}
-        placeholder="Alergias, acessibilidade ou pedidos especiais" />
+        placeholder="Pedidos para a sala. Evita registar dados de saúde." />
     </label>
   </>;
 }

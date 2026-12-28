@@ -13,7 +13,7 @@ const initial = ()=>api ? undefined : defaultHours;
 
 export function publishHours(value:ServiceHours) {
   if (current && current.version>=value.version) return;
-  current=value;
+  current={...defaultHours,...value};
   listeners.forEach(listener=>listener());
 }
 

@@ -4,6 +4,8 @@ Revisto em 28/12/2026. Este guia substitui o estado antigo do ROADMAP.md.
 
 [Site](https://noooanyway.github.io/Restaurante-Rex/) · [Reservas](https://noooanyway.github.io/Restaurante-Rex/reservas/) · [Gestão](https://noooanyway.github.io/Restaurante-Rex/gestao/)
 
+O [manual ilustrado](docs/Manual-Furna.pdf) também está disponível em **Guia rápido → Abrir manual ilustrado**. Contém exemplos fictícios.
+
 ## Começar o turno
 
 1. Entra em **Gestão** com o teu próprio acesso. Confirma o dia selecionado, sobretudo ao reabrir o painel. As horas são as dos Açores.
@@ -12,7 +14,12 @@ Revisto em 28/12/2026. Este guia substitui o estado antigo do ROADMAP.md.
 4. Confirma a comunicação. O proprietário pode consultar **Emails**. Se houver erro ou dúvida, confirma primeiro os envios da conta da Furna e contacta o cliente por telefone ou Gmail. Escolhe **Registar contacto** na ficha. O registo é manual e não comprova a entrega.
 5. Regista pedidos por telefone em **Nova reserva**. Se perderes a ligação durante a gravação, mantém o formulário aberto. A repetição da mesma submissão usa o identificador do pedido. Se já fechaste a página, pesquisa antes de voltar a criar a reserva.
 
+Antes de abrir, escolhe **Serviço do dia → Imprimir serviço**. Guarda a folha num local reservado. Se o equipamento perder a ligação, usa os últimos dados carregados ou o papel. Os pedidos podem continuar a chegar ao site. Regista as entradas e saídas numa única folha, sem prometer novas mesas até verificar o painel. Quando voltar a ligação, atualiza os dados e pesquisa antes de voltar a registar. Destrói a folha no fim. O proprietário também pode exportar CSV. Evita exportar notas e contactos, exceto quando indispensáveis.
+
 ## Durante o serviço
+
+- **Hoje → Ver mesas** mostra a ocupação atual e o grupo seguinte. Para receber clientes sem marcação, usa **Sentar sem reserva**, escolhe o total de pessoas, a duração e uma ou mais mesas livres. Não é preciso criar contactos. O servidor verifica os lugares e o tempo disponível antes de guardar. O mínimo é 30 minutos até ao fecho ou bloqueio.
+- Quando a equipa vir um conflito, verifica a próxima chegada antes de oferecer mais tempo. Em **Prolongar 15 min**, o servidor recusa conflitos, ocupações acima de três horas e saídas depois do fecho. Para mudar o grupo seguinte, abre a planta a partir do aviso.
 
 - Em **Serviço do dia**, abre uma ficha confirmada de hoje. Escolhe **Registar chegada** se o grupo estiver à espera ou **Sentar grupo** quando ocupar as mesas. Depois, usa **Concluir e libertar** assim que o grupo sair.
 - Se o grupo não vier, depois da hora marcada e da confirmação pela equipa, escolhe **Não compareceu**. A falta é manual. Tanto a falta como a conclusão libertam as mesas. Anular pode falhar se outro grupo já ocupar o lugar.
@@ -26,6 +33,19 @@ A configuração inicial tem segunda-feira de descanso e serviço de terça a do
 
 - Para uma alteração regular, o proprietário abre **Definições → Horários**, escolhe dias, início e fim dos dois serviços e duração. Revê a pré-visualização e seleciona **Guardar horário**. A nova duração aplica-se a novos pedidos. Uma alteração que deixe reservas ativas fora do horário é recusada.
 - Para uma exceção, escolhe a data em **Sala → Bloqueios** e bloqueia o período ou o dia. Resolve primeiro as reservas incompatíveis. Em **Mesas e lugares**, o proprietário gere a capacidade.
+
+Em **Definições → Horários → Regras de reserva** o proprietário configura os seguintes valores iniciais.
+
+| Regra | Valor inicial |
+|---|---|
+| Pedido online | Entre 1 hora e 60 dias antes |
+| Avisos no painel | Após 10 e 30 minutos de espera |
+| Validade do pedido | 24 horas, ajustadas ao serviço, até à hora da visita |
+| Tolerância de atraso | 15 minutos até ficar disponível a marcação manual de falta |
+| Preparação da mesa | 0 minutos adicionais |
+| Conservação | 90 dias depois da data da reserva |
+
+O cliente vê a hora de expiração no recibo. Se o prazo terminar fora de serviço, a decisão pode passar para 30 minutos depois da próxima abertura, sem ultrapassar o início da visita. Um pedido expirado deixa de ocupar a mesa. Se ainda for necessário, verifica a sala e cria um novo pedido. O prazo gravado em cada pedido mantém-se quando as regras mudam.
 
 ## Ver quem está ligado ou terminar uma sessão
 
@@ -66,13 +86,13 @@ O proprietário deve consultar **Definições → Cópias de segurança** no in�
 ## Manutenção e incidentes
 
 - Se a disponibilidade falhar, confirma por telefone com a equipa antes de garantir um lugar. O contacto da Furna é 925 204 024 (chamada para a rede móvel nacional) ou furna.restaurante00@gmail.com.
-- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-009.sql`. Não repetir as migrações.
+- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-010.sql`. Não repetir as migrações.
 - Se for necessário interromper pedidos públicos, um responsável técnico deve publicar `ENABLE_PUBLIC_BOOKINGS=false` no Worker e confirmar a resposta HTTP 503 no envio público. A gestão mantém um acesso próprio.
 - As chaves de acesso estão associadas a `noooanyway.github.io`. Apenas projetos de confiança devem ser publicados nessa origem. Planeia um novo registo se mudares de domínio.
 
 ## A acompanhar
 
 - Verificar a entrega real do Gmail e a autorização do remetente. Rever alojamento e eventual domínio separadamente.
-- Confirmar a política de privacidade, o prazo de conservação e a eliminação efetiva de dados e cópias locais. Ver [rascunho de privacidade](docs/privacidade-reservas-rascunho.md). A rotação da cópia remota não apaga reservas da base ativa.
+- Validar periodicamente o [aviso de privacidade](https://noooanyway.github.io/Restaurante-Rex/privacidade/) e seguir o [procedimento de proteção de dados](docs/privacidade-reservas-rascunho.md) para tratar pedidos de titulares.
 - Ensaiar a recuperação num equipamento diferente. A cópia remota está na mesma conta Cloudflare da produção.
 - Completar fotografias, informação de alergénios validada pelo restaurante e contactos das redes sociais quando disponíveis.

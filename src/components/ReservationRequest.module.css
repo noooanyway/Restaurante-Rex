@@ -270,6 +270,10 @@
   margin-top: 1rem;
 }
 .help { margin-top: 2rem; font-size: .95rem; }
+.rules { border-block:1px solid var(--line); padding:1rem 0; margin-top:2rem }
+.rules summary { font-weight:650; font-size:1.04rem }
+.rules p { margin-top:.75rem; max-width:76ch; font-size:1rem; line-height:1.6 }
+.contacts p a { text-decoration:underline; text-underline-offset:3px }
 .contacts fieldset { min-width: 0; border: 0; padding: 0; }
 .contacts legend {
   font-size: 1.2rem;

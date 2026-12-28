@@ -1,0 +1,32 @@
+.shift-paper { display:none }
+.print-controls { display:grid; gap:16px }
+.print-controls>div { display:flex; flex-wrap:wrap; gap:8px }
+.print-controls summary { font-weight:600 }
+.print-controls p.staff-notice { margin:0 }
+.print-controls label.staff-check { margin-top:10px }
+@media (max-width:560px) {
+  .staff .print-action { min-width:44px; padding:9px; gap:0 }
+  .staff .print-action span { display:none }
+  .print-controls>div button { flex:auto; padding-inline:10px }
+}
+@media print {
+  @page { margin:14mm 12mm }
+  html,body:has(.staff) { overflow:visible !important; height:auto !important; background:white }
+  body:has(.staff)>:not(.shift-paper), .staff-dialog, .staff-dialog::backdrop { display:none !important }
+  body:has(.staff):not(:has(.shift-paper))::before { content:"Usa Imprimir serviço para preparar a lista da equipa." }
+  .shift-paper { display:block; font:10pt/1.35 Arial,sans-serif; color:#132928 }
+  .shift-paper header { display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid; margin-bottom:6mm }
+  .shift-paper header strong { font:600 24pt Georgia,serif }
+  .shift-paper h1 { font:700 16pt Arial,sans-serif; margin-bottom:2mm }
+  .shift-paper table { margin-block:6mm 8mm; width:100%; border-collapse:collapse; text-align:left }
+  .shift-paper thead { display:table-header-group }
+  .shift-paper tr { break-inside:avoid }
+  .shift-paper :is(th,td) { border-bottom:1px solid #8a9e9d; vertical-align:top; padding:2.5mm 1mm; overflow-wrap:anywhere; max-width:42mm }
+  .shift-paper td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums }
+  .shift-paper td:nth-child(2) { font-weight:bold }
+  .shift-paper h2 { font:700 12pt Arial,sans-serif; margin-bottom:1mm }
+  .shift-paper :is(p,h2) { break-after:avoid }
+  .paper-lines { break-inside:avoid }
+  .paper-lines>div { height:10mm; border-bottom:1px solid #8a9e9d }
+  .shift-paper footer { margin-top:8mm; font-size:9pt }
+}

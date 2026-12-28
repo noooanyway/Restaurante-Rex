@@ -1,32 +1,25 @@
-# Furna — proposta de regras e privacidade
+# Furna · Procedimento de proteção de dados
 
-Rascunho de trabalho, ainda não publicado. Os prazos abaixo são propostas de gestão, não um padrão legal universal nem uma garantia de conformidade. O responsável da Furna deve verificar os detalhes e o funcionamento real antes da publicação.
+O [aviso ao cliente](https://noooanyway.github.io/Restaurante-Rex/privacidade/) acompanha o formulário de reserva. O proprietário deve manter a identificação e os contactos atualizados e validar os fundamentos, os prazos e as garantias dos fornecedores com apoio qualificado.
 
-## Proposta de regras de reserva
+## No serviço
 
-- O envio é um pedido, sujeito à confirmação pelo restaurante. Até existir contacto expresso, não está confirmado.
-- Pedir ao cliente que avise pelo telefone 925 204 024 (Chamada para rede móvel nacional) logo que possível se precisar de cancelar ou alterar o número de pessoas. Pedir, quando possível, uma antecedência de 24 horas e permitir o contacto mais tarde quando necessário.
-- Em caso de atraso, pedir que o cliente telefone. Após 15 minutos da hora marcada, o restaurante poderá libertar a mesa, procurando primeiro contactar o cliente quando possível.
-- Se o grupo não comparecer e não entrar em contacto, tratar como falta. Não propor qualquer penalização financeira ou cobrança automática.
-- A mesa é reservada por uma hora; pedidos de mais tempo dependem de acordo e disponibilidade.
+- Usa apenas o teu acesso e não deixes a ficha de um cliente visível ao público. Termina a sessão quando entregares o equipamento.
+- Para um grupo que já está à porta usa **Sentar sem reserva**, sem recolher contactos. Para uma marcação usa os dados necessários à sua gestão. Evita registar dados de saúde, informações de terceiros ou observações desnecessárias.
+- Por defeito as folhas do dia omitem contactos e notas. O nome da pessoa continua a ser um dado pessoal. Mantém as folhas e os CSV sob controlo da equipa. Destrói os exemplares de trabalho após reconciliar o serviço. Nunca os publiques no Git.
 
-Estes são critérios de operação para confirmação com a equipa, não automatismos já existentes. A aplicação atualmente não identifica automaticamente atrasos ou faltas, nem avisa o cliente automaticamente.
+## Quando um cliente pede acesso, retificação ou eliminação
 
-## Proposta de conservação
+1. Encaminha o pedido em privado para o responsável. Regista a data, o tipo de pedido e o prazo de resposta num meio reservado. Pede a referência e verifica a identidade por um canal já confirmado. Evita solicitar documentos desnecessários.
+2. Em **Todas as reservas**, pesquisa a referência e confirma o grupo e a data. Verifica também os contactos, o histórico, comunicações, exportações e eventuais cópias em papel. Não partilhes a folha de outros clientes.
+3. Para um acesso, fornece apenas os dados do titular e a informação aplicável através de um canal privado verificado. Para uma retificação, usa a ficha e confirma o resultado. Para oposição, limitação ou portabilidade, encaminha o pedido para análise do responsável.
+4. Para eliminação antecipada, o responsável deve confirmar o âmbito e eventuais obrigações de conservação. O painel não apaga fichas a pedido. Se aplicável, um técnico autorizado deve eliminar os dados associados à referência verificada, o histórico e as filas em conjunto, sem afetar outras reservas. Cancelar uma mesa não apaga os dados.
+5. Regista a decisão, informa a pessoa e conserva apenas o comprovativo necessário. Controla os prazos do [artigo 12.º do RGPD](https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=pt). Ao recuperar uma cópia antiga, volta a aplicar eliminações e restrições antes de disponibilizar os dados.
 
-Para dados operacionais de reservas, considerar como ponto de partida a eliminação ou anonimização 90 dias após a data da reserva, salvo uma necessidade concreta e documentada de conservação diferente. Não existe prazo universal de 90 dias previsto para todas as reservas. Dados de faturação e outros documentos sujeitos a obrigações próprias devem ser tratados separadamente, com os prazos aplicáveis.
+## Conservação e controlo
 
-Ainda não há eliminação automática nem uma regra de expiração das cópias que imponha este prazo. Não publicar uma promessa de eliminação em 90 dias até implementar e testar o processo, incluindo dados ativos, registos, exportações e cópias de segurança e eventuais exceções documentadas.
+A limpeza diária considera a data da visita nos Açores. Por defeito, apaga as reservas com mais de 90 dias, o respetivo histórico e os registos das filas de envio. O proprietário pode mudar o prazo em **Definições → Horários → Regras de reserva**. Reduzir o prazo afeta também as reservas existentes na execução seguinte. O prazo é uma escolha operacional a validar, sem valor de regra universal.
 
-## Informação em falta para um aviso de privacidade real
+O servidor tenta a execução diária a partir das 02:00 UTC e volta a verificar a cada hora. O painel indica a última execução e a contagem de registos removidos. Se estiver em atraso, solicita uma verificação das execuções agendadas. A aplicação não guarda os contactos no registo desta manutenção.
 
-- Identificação e contacto do responsável pelo tratamento, incluindo email.
-- Finalidades, fundamentos aplicáveis e quem tem acesso.
-- Prestadores envolvidos, localizações e eventuais transferências, conforme as configurações e contratos efetivos.
-- Direitos dos titulares, forma de contacto e direito de reclamação à CNPD.
-- Prazo efetivamente aplicado, procedimento de eliminação e tratamento de cópias.
-- Avaliar a necessidade do campo de alergias e intolerâncias, que pode conter dados de saúde, e as condições e proteção aplicáveis. Pedir só o estritamente necessário.
-
-Antes de publicar, rever com pessoa qualificada em proteção de dados e validar com o restaurante que as regras conseguem ser cumpridas.
-
-Referências: RGPD, artigos 5 e 13: https://eur-lex.europa.eu/eli/reg/2016/679/oj/ ; orientação operacional sobre ausências da TheFork: https://www.theforkmanager.com/en/blog/thefork-supports-you-your-fight-against-shows
+A limpeza da base principal não elimina os dados já enviados, ficheiros exportados ou correspondência. As cópias de rotina rodam após nova verificação, com 14 dias na base remota e 60 no perfil Windows. A Cloudflare tem ainda [histórico próprio de recuperação](https://developers.cloudflare.com/d1/reference/time-travel/). Revê esses mecanismos, a correspondência e a destruição de cópias recuperadas conforme as instruções do responsável.

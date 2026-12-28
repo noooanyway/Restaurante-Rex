@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ServiceHours } from '../data/serviceHours';
+import { defaultHours, minutes, type ServiceHours } from '../data/serviceHours';
 import { ContactFields, GroupFields, contact, group } from './BookingFields';
 import ReservationHistory from './ReservationHistory';
 import StaffDialog from './StaffDialog';
@@ -32,8 +32,8 @@ const serviceFeedback = {
   no_show:'Falta registada. As mesas ficaram livres.',
 };
 
-function ServiceActions({visit, busy, change}: {
-  visit:Booking; busy:boolean; change:(state:ServiceState|null)=>void;
+function ServiceActions({visit, busy, change, extend, settings=defaultHours}: {
+  visit:Booking; busy:boolean; change:(state:ServiceState|null)=>void; extend:()=>void; settings?:ServiceHours;
 }) {
   const [now,setNow] = useState(clock);
   useEffect(()=>{
@@ -42,6 +42,11 @@ function ServiceActions({visit, busy, change}: {
   },[]);
   if (visit.date!==today()) return null;
   const stage = visit.service_state;
+  const duration=visit.duration ?? settings.duration;
+  const finish=minutes(visit.time)+duration;
+  const closing=minutes(visit.time<'16:00'?settings.lunchEnd:settings.dinnerEnd);
+  const grace=minutes(visit.time)+settings.grace;
+  const canExtend=duration+15<=180 && finish+15<=closing;
   const release = (state:'completed'|'no_show') => {
     const action = state==='completed'?'Concluir o serviço de ':'Registar a falta de ';
     if (window.confirm(action+visit.name+' e libertar as mesas desta reserva?')) change(state);
@@ -54,15 +59,18 @@ function ServiceActions({visit, busy, change}: {
     <div className="staff-actions">
       {!stage && <button disabled={busy} onClick={()=>change('arrived')}>Registar chegada</button>}
       {(!stage || stage==='arrived') && <button disabled={busy} className={!stage?'staff-outline':''} onClick={()=>change('seated')}>Sentar grupo</button>}
-      {!stage && now>=visit.time && <button className="staff-text danger" disabled={busy} onClick={()=>release('no_show')}>Não compareceu</button>}
+      {!stage && minutes(now)>=grace && <button className="staff-text danger" disabled={busy} onClick={()=>release('no_show')}>Não compareceu</button>}
       {stage==='arrived' && <button className="staff-text" disabled={busy} onClick={()=>change(null)}>Anular chegada</button>}
       {stage==='seated' && <>
         <button disabled={busy} onClick={()=>release('completed')}>Concluir e libertar</button>
-        <button className="staff-text" disabled={busy} onClick={()=>change('arrived')}>Voltar à espera</button>
+        {canExtend && <button className="staff-outline" disabled={busy} onClick={extend}>Prolongar 15 min</button>}
+        {!visit.walk_in && <button className="staff-text" disabled={busy} onClick={()=>change('arrived')}>Voltar à espera</button>}
       </>}
       {stage==='no_show' && <button className="staff-outline" disabled={busy} onClick={()=>change(null)}>Anular falta</button>}
       {stage==='completed' && <button className="staff-outline" disabled={busy} onClick={()=>change('seated')}>Reabrir serviço</button>}
     </div>
+    {!stage && now>=visit.time && minutes(now)<grace && <small>Se o grupo não chegar, tenta contactar o cliente. Podes registar a falta às {endTime(visit.time,settings.grace)}.</small>}
+    {stage==='seated' && !canExtend && <small>Não é possível prolongar além do fecho ou de 3 horas de ocupação.</small>}
     {(stage==='completed'||stage==='no_show') && <small>Para anular, as mesas têm de continuar disponíveis.</small>}
   </section>;
 }
@@ -126,18 +134,23 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         <div className="staff-actions"><h3>{b.name}</h3><span className={'staff-state '+bookingStatus(b)}>{statusLabels[bookingStatus(b)]}</span></div>
         <p>{displayDate(b.date)} · <strong>{b.time} – {endTime(b.time,b.duration ?? settings?.duration)}</strong></p>
         <p>{count(b.people, 'pessoa')} · {tablesFor(b)}</p>
-        <p>{[count(b.people-b.children-b.babies, 'adulto'), b.children && count(b.children, 'criança'),
-          b.babies && count(b.babies, 'bebé'), b.chair && 'Cadeira de bebé'].filter(Boolean).join(' · ')}</p>
+        {!b.walk_in && <p>{[count(b.people-b.children-b.babies, 'adulto'), b.children && count(b.children, 'criança'),
+          b.babies && count(b.babies, 'bebé'), b.chair && 'Cadeira de bebé'].filter(Boolean).join(' · ')}</p>}
+        {b.status==='pending' && !!b.expires_at && <p>Decidir até <strong>{new Date(b.expires_at*1000).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone})}</strong> · Açores</p>}
         {b.message && <p className="staff-note"><strong>Observações</strong> · {b.message}</p>}
       </div>}
       {b && mode === 'details' && <>
-        {b.status==='approved' && <ServiceActions visit={b} busy={busy} change={state=>{
+        {b.status==='approved' && <ServiceActions visit={b} busy={busy} settings={settings} extend={()=>{
+          const duration=b.duration ?? settings?.duration ?? 60;
+          void save('/admin/extend','POST',{id:b.id,duration},'Serviço prolongado até às '+endTime(b.time,duration+15)+'.');
+        }} change={state=>{
           void save('/admin/service','POST',{id:b.id,state,previous:b.service_state ?? null},serviceFeedback[state ?? 'approved']);
         }}/>}
         {b.status === 'pending' && <div className="sheet-decision">
           <button onClick={() => navigate('approved')}>Aprovar pedido</button>
           <button className="staff-outline danger" onClick={() => navigate('rejected')}>Recusar</button>
         </div>}
+        {!b.walk_in && <>
         {b.needs_contact ? <p className="staff-notice"><strong>Falta avisar o cliente.</strong> Liga ou envia uma mensagem. Depois regista o contacto abaixo.</p>
           : b.contacted_at ? <p className="staff-success">Último contacto por {b.contact_channel} · {b.contacted_by} · {new Date(b.contacted_at * 1000).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone})}</p> : null}
         <div className="sheet-contacts">
@@ -148,10 +161,11 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
           <button className={b.needs_contact ? '' : 'staff-outline'} onClick={() => navigate('record')}>Registar contacto</button>
           {b.email && <a className="staff-link" target="_blank" rel="noopener noreferrer" href={'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(b.email)+'&su='+encodeURIComponent('Furna — esclarecimento sobre a reserva '+b.id)}>Pedir esclarecimento no Gmail</a>}
         </div>
+        </>}
         {active(b) && <div className="sheet-tools">
           {!b.service_state && <button className="staff-outline" onClick={() => navigate('visit')}><StaffIcon name="service"/>Data, hora e grupo</button>}
-          <button className="staff-outline" onClick={() => navigate('contact')}><StaffIcon name="edit"/>Contactos e notas</button>
-          <button className="staff-outline" disabled={busy} onClick={() => openFloor(b)}><StaffIcon name="floor"/>Atribuir mesas</button>
+          {!b.walk_in && <button className="staff-outline" onClick={() => navigate('contact')}><StaffIcon name="edit"/>Contactos e notas</button>}
+          <button className="staff-outline" disabled={busy} onClick={() => openFloor(b)}><StaffIcon name="floor"/>{b.service_state==='seated'?'Mudar mesas':'Atribuir mesas'}</button>
         </div>}
         <ReservationHistory key={revision} id={b.id} call={call}/>
         <p className="sheet-id">Referência · {b.id}</p>

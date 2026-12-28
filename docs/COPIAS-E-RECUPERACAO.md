@@ -5,7 +5,7 @@ Como proprietário, abre **Gestão → Definições → Cópias de segurança**.
 | Origem | Funcionamento | Limites |
 | --- | --- | --- |
 | Cloudflare | O Worker copia a base `furna-reservas` para a base privada `furna-backups` às 03:00 UTC, mesmo com o computador desligado. Em caso de falha, tenta novamente após 30 minutos. | Guarda 14 dias e só elimina cópias antigas após verificar uma nova. As duas bases pertencem à mesma conta Cloudflare. |
-| Windows | A tarefa `FurnaBackup` cria ficheiros cifrados em `%USERPROFILE%\Documents\Furna-Backups`. Por predefinição corre às 10:00 locais, com três novas tentativas a intervalos de 15 minutos. | Requer sessão Windows iniciada, acesso Wrangler e rede. A abertura do ficheiro depende do perfil Windows que o criou. Não há limpeza automática local. |
+| Windows | A tarefa `FurnaBackup` cria ficheiros cifrados em `%USERPROFILE%\Documents\Furna-Backups`. Por predefinição corre às 10:00 locais, com três novas tentativas a intervalos de 15 minutos. | Requer sessão Windows iniciada, acesso Wrangler e rede. A abertura do ficheiro depende do perfil Windows que o criou. Após uma cópia regular verificada, os ficheiros diários padrão com mais de 60 dias são removidos. Os ficheiros recuperados e as pastas personalizadas requerem eliminação manual segura. |
 
 As cópias incluem reservas, contactos, mesas, horários, bloqueios e histórico. Excluem as sessões e as chaves da equipa. As mensagens pendentes ficam desativadas para evitar reenvios. Guarda os meios de recuperação da conta Cloudflare e do acesso do proprietário em local seguro, separado do computador.
 
@@ -53,5 +53,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\cloudflare\backup-encr
 
 1. Verifica e recupera a cópia como indicado acima. Define `$ficheiro` com o caminho completo do ficheiro `.dpapi` escolhido e `$destino` com um novo caminho `.sql` numa pasta privada, fora do repositório e de pastas sincronizadas.
 2. Só para o restauro real, executa `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\cloudflare\restore-encrypted.ps1 -BackupFile $ficheiro -OutputFile $destino`. O SQL contém dados pessoais em claro.
-3. Importa o SQL numa base D1 **nova e vazia**, isolada do serviço público. O ficheiro já contém o esquema. Confere a integridade, os horários, as reservas e as mesas. Reconcilia alterações posteriores à cópia e verifica o acesso do proprietário.
+3. Importa o SQL numa base D1 **nova e vazia**, isolada do serviço público. O ficheiro já contém o esquema. Confere a integridade, os horários, as reservas e as mesas. Reconcilia alterações posteriores à cópia, volta a aplicar as eliminações e o prazo de conservação em vigor antes da abertura e verifica o acesso do proprietário.
 4. Só depois muda a ligação `DB` para a base validada, mantendo a anterior para eventual reversão. Revê também o nome da base de origem em `cloudflare/backup-tool.mjs` se tiver mudado. Volta a convidar a equipa, revê as mensagens pendentes e retoma o serviço e as cópias. Elimina o SQL temporário e confirma uma nova cópia de cada origem.

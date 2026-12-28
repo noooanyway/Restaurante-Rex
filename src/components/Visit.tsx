@@ -44,6 +44,7 @@ export function VisitorFooter({ booking = false }: { booking?: boolean }) {
       <div className="footer-base">
         <p>Instagram · Facebook <small>Em breve</small></p>
         {!booking && <details><summary>Imagens e créditos</summary><p>Imagens de pratos meramente ilustrativas. Fotografias de ingredientes por <a href={photos.garden.url}>Toa Heftiba</a> e <a href={photos.sea.url}>Romeio Paul</a>, via Unsplash.</p></details>}
+        <a className="text-link" href={booking?'../privacidade/':'./privacidade/'}>Privacidade</a>
         <PaletteSelector/>
       </div>
     </div>

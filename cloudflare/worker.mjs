@@ -1,5 +1,6 @@
+import { cleanExpiredReservations, privacyStatus } from './privacy.mjs';
 import { scheduledBackup, backupStatus } from './backup.mjs';
-import { availability, block, assign, service, writeBooking, room, hours, saveHours,
+import { availability, block, assign, service, walkIn, extendVisit, writeBooking, room, hours, saveHours,
   hoursStatement, decodeHours, nowAtFurna, validDay, live } from './room.mjs';
 import { issueAdminSession, adminIdentity, sessionLimits, sessionRequest } from './admin-auth.mjs';
 import { canManage, manageAccess, passkey } from './staff-access.mjs';
@@ -26,7 +27,7 @@ function adminBookings(db, today, date, id, search) {
  const query = db.prepare(`WITH ${candidates}, flagged AS (
   SELECT r.id,r.date,r.time,r.name,r.phone,r.email,r.people,r.children,r.babies,r.chair,r.message,
    CASE WHEN r.status='pending' AND r.expires_at<=unixepoch() THEN 'expired' ELSE r.status END AS status,
-   r.table_ids,r.duration,r.service_state,r.service_start,r.expires_at,c.actor AS contacted_by,c.created_at AS contacted_at,
+   r.table_ids,r.duration,r.service_state,r.service_start,r.service_end,r.walk_in,r.created_at,r.expires_at,c.actor AS contacted_by,c.created_at AS contacted_at,
    substr(c.action,length('Cliente contactado por ')+1) AS contact_channel,
    CASE WHEN r.date>=? AND r.service_state IS NULL AND r.status IN ('approved','rejected','cancelled') AND EXISTS (
     SELECT 1 FROM reservation_history h
@@ -86,6 +87,9 @@ async function searchBookings(db,data,send) {
 export default {
  async scheduled(event,env,ctx){
   ctx.waitUntil(processOutbox(env));
+  // Run at 02:00 UTC and retry once per hour in case of transient D1 errors.
+  if (new Date(event.scheduledTime).getUTCMinutes()===0)
+    ctx.waitUntil(cleanExpiredReservations(env.DB,event.scheduledTime));
   if(env.BACKUPS)ctx.waitUntil(scheduledBackup(env,event.scheduledTime));
  },
  async fetch(request,env){
@@ -157,21 +161,23 @@ export default {
  if (request.method==='GET' && path==='/admin/backups') return send(200,await backupStatus(env));
  if (request.method==='GET' && path==='/admin/settings') {
   const history=await db.prepare('SELECT actor,settings,created_at FROM settings_history ORDER BY id DESC LIMIT 10').all();
-  return send(200,{settings:await hours(db),history:history.results.map(row=>({...row,settings:JSON.parse(row.settings)}))});
+  return send(200,{settings:await hours(db),privacy:await privacyStatus(db),history:history.results.map(row=>({...row,settings:JSON.parse(row.settings)}))});
  }
  if (request.method==='PATCH' && path==='/admin/settings') return saveHours(db,await read(),actor,send);
  if (request.method==='GET' && path==='/admin/alerts') {
-  const pending=await db.prepare(`SELECT id,date,time,people FROM reservations WHERE status='pending'
+  const pending=await db.prepare(`SELECT id,date,time,people,created_at,expires_at FROM reservations WHERE status='pending'
     AND date>=? AND (expires_at IS NULL OR expires_at>unixepoch()) ORDER BY rowid DESC`).bind(nowAtFurna().date).all();
   return send(200,{pending:pending.results});
  }
  if (request.method==='POST' && path==='/admin/search') return searchBookings(db,await read(),send);
+ if (request.method==='POST' && path==='/admin/walkin') return walkIn(db,await read(),actor,send);
+ if (request.method==='POST' && path==='/admin/extend') return extendVisit(db,await read(),actor,send);
  if (request.method==='POST' && path==='/admin/service') return service(db,await read(),actor,send);
  if (request.method==='GET' && path==='/admin/availability') return availability(db,query,true,send);
  if (request.method==='POST' && path==='/admin/manual') return writeBooking(db,await read(),'manual',actor,send,validEmail,validPhone);
  if (request.method==='PATCH' && path==='/admin/edit') return writeBooking(db,await read(),'edit',actor,send,validEmail,validPhone);
  if(request.method==='GET'&&path==='/admin/history'){const id=new URL(request.url).searchParams.get('id')||'';if(!/^[0-9a-f-]{36}$/i.test(id))return send(400,{error:'Reserva inválida.'});const r=await env.DB.prepare('SELECT action,actor,created_at FROM reservation_history WHERE reservation_id=? ORDER BY id DESC LIMIT 100').bind(id).all();return send(200,{history:r.results});}
- if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json();if(identity.role==='manager')d.actor=identity.name}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=?').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
+ if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json();if(identity.role==='manager')d.actor=identity.name}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=? AND walk_in=0').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
  if(request.method==='GET'&&path==='/admin/blocks'){const date=new URL(request.url).searchParams.get('date')||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return send(400,{error:'Data inválida.'});const rows=await env.DB.prepare('SELECT id,date,start,end,reason FROM schedule_blocks WHERE date=? ORDER BY start').bind(date).all();return send(200,{blocks:rows.results});}
  if (request.method==='POST' && path==='/admin/blocks') return block(db,await read(),send);
  if(request.method==='POST'&&path==='/admin/unblock'){let d;try{d=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string')return send(400,{error:'Bloqueio inválido.'});const r=await env.DB.prepare('DELETE FROM schedule_blocks WHERE id=?').bind(d.id).run();return r.meta.changes?send(200,{ok:true}):send(404,{error:'Bloqueio não encontrado.'});}
@@ -180,7 +186,7 @@ export default {
  if(request.method==='PATCH'&&path==='/admin/contact'){
   let d;try{d=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}
   if(typeof d.id!=='string'||typeof d.name!=='string'||!d.name.trim()||d.name.length>120||!validPhone(d.phone)||!validEmail(d.email)||typeof d.message!=='string'||d.message.length>2000)return send(400,{error:'Verifique os contactos e observações.'});
-  const r=await env.DB.prepare("UPDATE reservations SET name=?,phone=?,email=?,message=?,changed_by=? WHERE id=? AND coalesce(service_state,'') NOT IN ('completed','no_show') AND (status='approved' OR (status='pending' AND (expires_at IS NULL OR expires_at>unixepoch())))").bind(d.name.trim(),d.phone,d.email||null,d.message,actor,d.id).run();if(!r.meta.changes)return send(409,{error:'Reserva não encontrada ou já encerrada.'});return send(200,{ok:true});
+  const r=await env.DB.prepare("UPDATE reservations SET name=?,phone=?,email=?,message=?,changed_by=? WHERE id=? AND walk_in=0 AND coalesce(service_state,'') NOT IN ('completed','no_show') AND (status='approved' OR (status='pending' AND (expires_at IS NULL OR expires_at>unixepoch())))").bind(d.name.trim(),d.phone,d.email||null,d.message,actor,d.id).run();if(!r.meta.changes)return send(409,{error:'Reserva não encontrada ou já encerrada.'});return send(200,{ok:true});
  }
  if(request.method==='PATCH'&&path==='/admin/assign')return assign(db,await read(),actor,send);
  if(request.method==='PATCH'&&path==='/admin/tables'){
@@ -197,16 +203,17 @@ export default {
  const day=new Date(date+'T12:00:00Z');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(day.getTime())||day.toISOString().slice(0,10)!==date)return send(400,{error:'Data inválida.'});
  if(id!==null&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return send(400,{error:'Reserva inválida.'});
- const [bookings,tables,delivery,count,schedule]=await env.DB.batch([
+ const [bookings,tables,delivery,count,schedule,blocks]=await env.DB.batch([
   adminBookings(env.DB,today,date,id?.toLowerCase()),
   env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),
   env.DB.prepare(`SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox
   WHERE (event<>'test' OR id=(SELECT max(id) FROM gmail_outbox WHERE event='test'))
   AND (state IN ('failed','uncertain') OR (state='queued' AND last_error IS NOT NULL) OR (state='sending' AND next_attempt_at<=unixepoch()))
   ORDER BY id DESC LIMIT 100`),
-  env.DB.prepare('SELECT count(*) AS total FROM reservations'),hoursStatement(env.DB)
+  env.DB.prepare('SELECT count(*) AS total FROM reservations'),hoursStatement(env.DB),
+  env.DB.prepare('SELECT start,end FROM schedule_blocks WHERE date=? ORDER BY start').bind(date)
  ]);
- return send(200,{settings:decodeHours(schedule.results[0]),bookings:bookings.results,tables:tables.results,deliveryFailures:identity.role==='owner'?delivery.results:[],
+ return send(200,{settings:decodeHours(schedule.results[0]),bookings:bookings.results,blocks:blocks.results,tables:tables.results,deliveryFailures:identity.role==='owner'?delivery.results:[],
   truncated:id===null && bookings.results.length<count.results[0].total});
 }};
 

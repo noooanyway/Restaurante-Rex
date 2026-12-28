@@ -1,20 +1,35 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { daysOpen, durationText, minutes, mondayFirst, validTimes, weekdays, type ServiceHours } from '@/data/serviceHours';
+import { defaultRules, type Rules, daysOpen, durationText, minutes, mondayFirst, validTimes, weekdays, type ServiceHours } from '@/data/serviceHours';
 import { message, timeZone, type Call } from './staff';
 import StaffIcon from './StaffIcon';
 import './service-settings.css';
 
 type Props = {settings?:ServiceHours;call:Call;refresh:()=>Promise<void>};
 type RecordEntry = {actor:string;created_at:number;settings:ServiceHours};
-type Configuration = {settings:ServiceHours;history:RecordEntry[]};
+type Configuration = {settings:ServiceHours;history:RecordEntry[];privacy?:{last_run:number;removed:number}|null};
+const fields:[keyof Rules,string,number,number][] = [
+  ['minNotice','Antecedência mínima (min)',0,1440],
+  ['maxDays','Reservar até (dias)',1,365],
+  ['pendingHours','Prazo dos pedidos (h)',1,168],
+  ['grace','Tolerância de atraso (min)',0,60],
+  ['warnAfter','Primeiro aviso (min)',1,120],
+  ['urgentAfter','Aviso urgente (min)',2,240],
+  ['buffer','Pausa entre grupos (min)',0,60],
+  ['retentionDays','Guardar dados (dias)',1,3650],
+];
 const periods = [
   {name:'Almoço',from:'lunchStart',to:'lunchEnd',min:'00:00',max:'16:00',icon:'lunch'},
   {name:'Jantar',from:'dinnerStart',to:'dinnerEnd',min:'16:00',max:'23:45',icon:'dinner'},
 ] as const;
 
 function validate(data:ServiceHours) {
+  for (const [field,label,min,max] of fields) {
+    if (!Number.isInteger(data[field]) || data[field]<min || data[field]>max)
+      return label+' deve ficar entre '+min+' e '+max+'.';
+  }
+  if (data.warnAfter>=data.urgentAfter) return 'O aviso urgente tem de ser posterior ao primeiro aviso.';
   if (data.closedDays.length>=7) return 'Mantém pelo menos um dia de abertura por semana.';
   for (const {name,from,to,min,max} of periods) {
     if (!data[from] || !data[to]) return 'Preenche as horas de abertura e fecho.';
@@ -39,7 +54,7 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
   const [error,setError] = useState('');
   const [note,setNote] = useState('');
   const current = snapshot && (!settings || snapshot.settings.version>=settings.version) ? snapshot.settings : settings;
-  const form = draft ?? current;
+  const form = draft ?? (current && {...defaultRules,...current});
 
   useEffect(()=>{
     let valid=true;
@@ -60,14 +75,16 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
 
   const conflict = !!draft && current?.version!==draft.version;
   const issue = form && validate(form);
-  const dirty = !!draft && !!current && (draft.duration!==current.duration ||
+  const dirty = !!draft && !!current && (fields.some(([key])=>draft[key]!==current[key]) || draft.duration!==current.duration ||
     draft.closedDays.join()!==current.closedDays.join() ||
     periods.some(({from,to})=>draft[from]!==current[from] || draft[to]!==current[to]));
 
   async function submit(event:FormEvent) {
     event.preventDefault();
     if (!draft || !dirty || conflict || busy || issue) return;
-    if (!window.confirm('Publicar este horário para os novos pedidos?\n\n'+previous(draft))) return;
+    const shorter=current && draft.retentionDays<current.retentionDays;
+    const warning=shorter?'\n\nAtenção! Ao reduzir o prazo, as reservas com mais de '+draft.retentionDays+' dias e o respetivo histórico serão apagados na próxima limpeza. Esta ação é irreversível na base ativa.':'';
+    if (!window.confirm('Guardar horário e regras?\n\n'+previous(draft)+warning)) return;
     setBusy(true);
     setError('');
     setNote('');
@@ -127,10 +144,29 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
           <small>As entradas começam a cada 15 minutos, até à última hora em que cabe uma reserva completa. Hora dos Açores.</small>
         </div>
       </fieldset>
+      <details className="hours-sheet rule-sheet">
+        <summary>Regras de reserva <small>Antecedência, avisos e privacidade</small></summary>
+        <fieldset disabled={busy}>
+          <div className="rule-fields">
+            {fields.map(([key,label,min,max])=><label key={key}>{label}
+              <input type="number" step={1} min={min} max={max} required
+                value={Number.isFinite(form[key]) ? form[key] : ''}
+                onChange={event=>edit({[key]:event.target.valueAsNumber})}/>
+            </label>)}
+          </div>
+          <p>Os avisos assinalam pedidos ainda por aprovar. O prazo termina, no máximo, à hora da visita. Se terminar fora do serviço, passa para 30 minutos após a próxima abertura, sem ultrapassar a hora da visita.</p>
+          <p>A tolerância gera um aviso. Só a equipa pode assinalar uma falta. A pausa reserva tempo para preparar a mesa entre grupos.</p>
+          <p>O prazo de conservação conta a partir da data da visita. A limpeza diária elimina a reserva, os contactos, o histórico e os registos de envio associados na base ativa. As cópias têm prazos próprios.</p>
+          <small>{snapshot?.privacy ? 'Última limpeza nos Açores em '+new Date(snapshot.privacy.last_run*1000).toLocaleString('pt-PT',{timeZone,dateStyle:'short',timeStyle:'short'})+' · Registos eliminados nesta execução: '+snapshot.privacy.removed : 'Ainda sem registo da limpeza diária.'}</small>
+          {snapshot?.privacy && Date.now()/1000-snapshot.privacy.last_run>36*3600 &&
+            <p className="staff-notice" role="alert">A limpeza está em atraso. Pede apoio técnico para verificar a execução na Cloudflare.</p>}
+        </fieldset>
+      </details>
       {issue ? <p role="alert" className="staff-notice">{issue}</p> :
         <div className="hours-preview" aria-live="polite">
           <h3>{dirty?'Pré-visualização':'Horário publicado'}</h3>
           <p>{daysOpen(form)} · {durationText(form.duration)} por reserva</p>
+          <small>Online com {form.minNotice} min de antecedência e até {form.maxDays} {form.maxDays===1?'dia':'dias'} antes · {form.buffer?form.buffer+' min entre grupos':'Sem pausa adicional'}</small>
           {periods.map(({from,to,name})=>{
             const list=arrivals.filter(time=>time>=form[from] && time<form[to]);
             return <div key={name}><span>{name}</span><strong>{list.length===1?'Entrada às '+list[0]:'Entradas das '+list[0]+' às '+list[list.length-1]}</strong></div>;
@@ -154,6 +190,7 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
           <article key={index}>
             <small>{new Date(created_at*1000).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone})} · {actor}</small>
             <p>{previous(past)}</p>
+            {past.maxDays!==undefined && <p>Antecedência de {past.minNotice} min até {past.maxDays} dias · Espera de {past.grace} min · Avisos aos {past.warnAfter} e {past.urgentAfter} min · Pendentes até {past.pendingHours} h · Pausa de {past.buffer} min · Dados guardados por {past.retentionDays} dias</p>}
             <button className="staff-outline" type="button" disabled={busy} onClick={()=>{
               edit({...past,version:current?.version});
               setNote('Horário carregado no formulário. Revê os dias e as horas antes de guardar.');

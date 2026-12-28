@@ -17,6 +17,7 @@ import { DeviceEntry, OwnerAccess } from './StaffAccess';
 import { useShift, type EndReason, type Login, type Shift } from './useShift';
 import { forgetShift, profileChanged, readPage, readShift, rememberPage, rememberShift } from './shiftStorage';
 import { BackupHealth, RequestAlerts } from './Operations';
+import PrintService from './PrintService';
 import ServiceSettings from './ServiceSettings';
 import './admin.css';
 import './staff-access.css';
@@ -212,6 +213,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   const [query, setQuery] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [updated, setUpdated] = useState('');
+  const [disconnected,setDisconnected] = useState(false);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -236,6 +238,16 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
     return data;
   },[call]);
   const refresh = useCallback(async () => { await load(date); },[load,date]);
+  useEffect(()=>{
+    const connection=()=>setDisconnected(!navigator.onLine);
+    connection();
+    window.addEventListener('offline',connection);
+    window.addEventListener('online',connection);
+    return ()=>{
+      window.removeEventListener('offline',connection);
+      window.removeEventListener('online',connection);
+    };
+  },[]);
   const reload = useCallback(async (day:string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
     setBusy(true);
@@ -265,9 +277,15 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
       catch { if (current) setError('Não foi possível atualizar a lista. Seleciona Atualizar para repetir.'); }
       finally { fetching = false; }
     }
-    const timer = window.setInterval(check,60000);
+    const timer = window.setInterval(check,view==='service' || view==='pending' ? 20000 : 60000);
     document.addEventListener('visibilitychange',check);
-    return () => { current = false; clearInterval(timer); document.removeEventListener('visibilitychange',check); };
+    window.addEventListener('online',check);
+    return () => {
+      current = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',check);
+      window.removeEventListener('online',check);
+    };
   },[view,busy,dialog,date,load,snapshot]);
 
   function navigate(next: View, search = '') {
@@ -342,6 +360,10 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
       <button onClick={()=>logout()}><StaffIcon name="exit"/>Sair</button>
     </div>
   </>;
+  const waiting = bookings.filter(b=>b.status==='pending' && b.date>=today() && b.created_at)
+    .sort((a,b)=>(a.created_at || 0)-(b.created_at || 0));
+  const oldest = waiting[0]?.created_at;
+  const age = oldest ? Math.floor((Date.now()/1000-oldest)/60) : 0;
   const dateView = ['service','agenda','floor','blocks'].includes(view);
   const title = view === 'service' && date===today() ? 'Serviço de hoje' : views[view];
   return <main className="admin-page staff">
@@ -378,14 +400,24 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
             </div>
           </div>}
         </div>
-        {warning && <p role="alert" className="staff-notice shift-warning">{warning}</p>}
+        {snapshot?.settings && !(view==='service' && date===today()) && age>=snapshot.settings.warnAfter &&
+          <p role="status" className="staff-notice">
+            <strong>{age>=snapshot.settings.urgentAfter?'Urgente · ':''}Pedido por aprovar há {age<60 ? age+' min' : Math.floor(age/60)+' h '+age%60+' min'}</strong>{' '}
+            <button type="button" className="staff-text" onClick={()=>open(waiting[0].id)}>Abrir pedido mais antigo</button>
+          </p>}
+        {disconnected ? <p role="alert" className="staff-notice shift-warning">
+          Sem Internet. {updated && <>Última atualização às {updated} nos Açores. </>}
+          Usa a folha impressa e anota as alterações. Quando a ligação voltar, atualiza os dados e confirma cada grupo antes de o registar.
+        </p> : warning && <p role="alert" className="staff-notice shift-warning">{warning}</p>}
         {!manager && snapshot && <BackupHealth call={call} details={view==='backups'} show={()=>navigate('backups')} version={version}/>}
         {sessionInfo.temporary && <p role="status" className="staff-notice">O navegador não conseguiu guardar esta sessão. Se recarregares a página, terás de voltar a entrar.</p>}
         {busy && <p role="status" className="staff-loading">A atualizar…</p>}
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
         {snapshot && <>
-          {isList(view) && <ServiceList call={call} settings={snapshot.settings} key={view+'-'+date+'-'+query} view={view} date={date} bookings={bookings} truncated={snapshot.truncated}
+          {isList(view) && <ServiceList call={call} refresh={refresh} tables={tables} blocks={snapshot.blocks}
+            print={<PrintService date={date} owner={!manager} updated={updated} bookings={bookings} blocks={snapshot.blocks}/>}
+            settings={snapshot.settings} key={view+'-'+date+'-'+query} view={view} date={date} bookings={bookings} truncated={snapshot.truncated}
             open={open} openFloor={openFloor} initialSearch={query} searchAll={q=>navigate('all',q)}/>}
           {view==='agenda' && <TableAgenda settings={snapshot.settings} bookings={bookings} tables={tables} date={date} call={call} version={version} onOpen={open}/>}
           {view==='floor' && <FloorPlan settings={snapshot.settings} call={call} version={version} onAssigned={refresh} serviceDate={date} initial={floorStart} onOpen={open}/>}
@@ -403,16 +435,19 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
       <div className="staff-guide">
         <strong>Ao começar o turno</strong>
         <p>Seleciona Ativar som para testar a campainha. Mantém o painel aberto para ver e ouvir avisos de novos pedidos.</p>
+        <p>Antes de abrir, usa Imprimir serviço para preparar a folha de sala. Se ficares sem Internet, anota as alterações e reconcilia a lista quando voltares a ter ligação.</p>
         <p>Confirma a data e as chegadas em Serviço do dia. Os totais contam só pessoas confirmadas. Os pedidos pendentes também ocupam mesas.</p>
         <button className="staff-outline" onClick={()=>navigate('pending')}>Por aprovar · {taskCounts.pending}</button>
         <p>Abre o pedido, lê as notas e verifica as mesas. Aprova ou recusa. Se precisares de esclarecimentos, liga ao cliente antes de decidir.</p>
         <button className="staff-outline" onClick={()=>navigate('contact')}>Por contactar · {taskCounts.contact}</button>
         <p>Avisa o cliente por telefone ou email. Escolhe Registar contacto, confirma o nome e guarda. Não assumas que o cliente recebeu um email automático.</p>
         <strong>Durante o serviço</strong>
+        <p>Um grupo sem marcação? Escolhe Sentar sem reserva, indica as pessoas, a duração e as mesas. A sala mostra as chegadas em atraso e possíveis conflitos com o próximo grupo.</p>
         <p>Abre a reserva do dia e regista a chegada. Quando o grupo se sentar, escolhe Sentar grupo. No fim, usa Concluir e libertar. Só regista uma falta após a hora prevista e depois de confirmares com a equipa.</p>
         <p>Para pedidos por telefone, usa Nova reserva. Ao guardar, a mesa fica confirmada. Na Agenda por mesa, consulta as ocupações do dia. Para juntar mesas, abre a Planta da sala, seleciona o grupo, escolhe as mesas e guarda.</p>
         <strong>Ao terminar</strong>
         <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade.</p>
+        <a className="staff-link" href="../manual-furna.pdf" target="_blank" rel="noreferrer">Abrir manual ilustrado (PDF)</a>
       </div>
     </StaffDialog>}
     {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}

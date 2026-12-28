@@ -60,6 +60,8 @@ try {
   assert.equal(await available('12:15'),1);
   const second=await manual({time:'12:15'});
   await progress(id,'seated','completed',409);
+  await progress(second.id,'no_show',null,409); // Initial 15-minute grace period.
+  db.exec('UPDATE service_settings SET grace=0,changed_by=\'Teste\'');
   await progress(second.id,'no_show');
   assert.equal(await available('12:15'),1);
   await progress(second.id,null,'no_show');

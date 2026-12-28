@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icons';
-import { people, periodOf, periodsFor, Restrictions, seats, state, useRoomDay, type RoomBooking, type RoomTable } from './TableAgenda';
+import { people, periodOf, periodsFor, Restrictions, seats, state, useRoomDay, type RoomTable } from './TableAgenda';
+import { assignment, occupancy, unavailable } from './roomTime';
 import { active, bookingStatus, clock, endTime as end, message, today } from './staff';
 import { defaultHours, minutes, validTimes, type ServiceHours } from '../data/serviceHours';
 
@@ -17,19 +18,6 @@ type Props = {
 };
 
 const key = (x: number, y: number) => y * 12 + x;
-
-// A group may arrive early or stay past its planned departure. Use the same
-// interval as the server until the team explicitly completes the visit.
-function interval(visit:RoomBooking, now:number) {
-  const start = minutes(visit.time);
-  const finish = start+(visit.duration ?? 60);
-  const present = visit.service_state==='arrived' || visit.service_state==='seated';
-  return present ? {start:Math.min(start,visit.service_start ?? start),finish:Math.max(finish,now+1)} : {start,finish};
-}
-
-function overlaps(a:{start:number;finish:number},b:{start:number;finish:number}) {
-  return a.start<b.finish && a.finish>b.start;
-}
 
 // Place saved positions first. An extra table must not hide one already moved into its default cell.
 function positions(tables: RoomTable[]) {
@@ -56,7 +44,6 @@ export default function FloorPlan(props: Props) {
 }
 
 function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings=defaultHours}: Props) {
-  const {day, loading, reload} = useRoomDay(call, serviceDate, version);
   const [time, setTime] = useState(initial?.time);
   const [instant,setInstant] = useState(clock);
   useEffect(()=>{
@@ -72,6 +59,7 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
   const [list, setList] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
   const [moving, setMoving] = useState<number | null>(null);
+  const {day, loading, reload} = useRoomDay(call, serviceDate, version, !!draft || saving || layout || drag!==null);
   const firstSelected = useRef<HTMLButtonElement>(null);
   const group = day?.bookings.find(b => b.id === booking && active(b));
   const selected = (draft?.version === version ? draft.ids : group?.ids) ?? [];
@@ -79,30 +67,31 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
 
   useEffect(() => {
     if (group && firstSelected.current) firstSelected.current.scrollIntoView({block:'nearest', inline:'nearest'});
-  }, [group]);
+  }, [group?.id]);
 
   if (loading) return <p role="status" id="floor-title">A carregar a sala…</p>;
   if (!day) return <p role="alert">Não foi possível carregar a sala. <button className="staff-outline" onClick={reload}>Tentar novamente</button></p>;
   if (!day.tables.length) return <p>Não há mesas ativas. Consulta as definições de mesas e lugares.</p>;
 
-  const {tables} = day;
+  const {tables,bookings:dayBookings} = day;
   const hours = day.settings ?? settings;
   const bookings = day.bookings.filter(active);
   const periods = periodsFor(hours,bookings);
   const times = Array.from(new Set([...validTimes(hours), ...bookings.map(b=>b.time)])).sort();
-  const next = bookings.find(b=>interval(b,now).finish>now);
+  const next = bookings.find(b=>occupancy(b,now).finish>now);
   const start = group?.time || (time && times.includes(time) ? time : undefined) || next?.time ||
     bookings[0]?.time || times.find(t=>minutes(t)+hours.duration>now) || times.at(-1) || hours.lunchStart;
   const finish = end(start,group?.duration ?? hours.duration);
-  const windowRange = group ? interval(group,now) : {start:minutes(start),finish:minutes(finish)};
+  const windowRange = group ? assignment(group,now) : {start:minutes(start),finish:minutes(finish)};
   const index = times.indexOf(start);
   const capacity = tables.reduce((sum,t) => selected.includes(t.id) ? sum + t.seats : sum, 0);
   const cells = positions(tables);
   const columns = Math.min(12, Math.max(4, ...Array.from(cells.keys(), id => id % 12 + (layout ? 2 : 1))));
   const rows = Math.min(12, Math.max(3, ...Array.from(cells.keys(), id => Math.floor(id / 12) + (layout ? 2 : 1))));
   const compact = list && !layout;
-  const visible = bookings.filter(b => overlaps(windowRange,interval(b,now)));
-  const busy = new Set(visible.flatMap(b => b.ids));
+  const visible = bookings.filter(b => unavailable(b,windowRange,now,hours.buffer));
+  const preparing = new Set(day.bookings.filter(b=>b.service_state==='completed' && unavailable(b,windowRange,now,hours.buffer)).flatMap(b=>b.ids));
+  const busy = new Set([...visible.flatMap(b => b.ids),...preparing]);
   const free = tables.filter(t => !busy.has(t.id)).length;
   const occupants = (id: number) => visible.filter(b => b.ids.includes(id));
   const discard = () => !changed || window.confirm('Descartar a alteração de mesas que ainda não foi guardada?');
@@ -165,7 +154,7 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
     if (groups.length > 1 && !target) return setNotice('Escolhe em «Grupo» qual das reservas vai receber a mesa.');
     if (!target || busy.has(id)) return setNotice('Arrasta uma mesa sem reservas para uma mesa ocupada.');
     // The target may begin before or after the displayed window.
-    if (bookings.some(b => b.ids.includes(id) && overlaps(interval(b,now),interval(target,now)))) {
+    if (dayBookings.some(b => b.ids.includes(id) && unavailable(b,assignment(target,now),now,hours.buffer))) {
       return setNotice('A mesa ' + id + ' está ocupada durante parte da reserva de ' + target.name + '.');
     }
     choose(target.id, id);
@@ -176,12 +165,13 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
     const occupied = groups.find(b => b.id === booking) || groups[0];
     const chosen = group && selected.includes(table.id);
     const released = occupied && occupied.id === booking && !chosen;
-    return <button draggable={!occupied && !saving && bookings.length > 0} onDragStart={e => {
+    const cleaning = !occupied && preparing.has(table.id);
+    return <button draggable={!occupied && !cleaning && !saving && bookings.length > 0} onDragStart={e => {
       setDrag(table.id); e.dataTransfer.setData('text/plain', String(table.id));
     }} onDragEnd={() => setDrag(null)}
       ref={table.id === group?.ids[0] ? firstSelected : undefined}
       className={'floor-table ' + (occupied ? bookingStatus(occupied) : 'free') + (chosen ? ' selected' : '') + (released ? ' released' : '')}
-      aria-pressed={!!chosen} disabled={saving || !bookings.length} onClick={() => {
+      aria-pressed={!!chosen} disabled={saving || cleaning || !bookings.length} onClick={() => {
         if (occupied && occupied.id !== booking) return choose(occupied.id);
         if (!group) return setNotice('Para atribuir a mesa ' + table.id + ', começa por escolher o grupo do dia.');
         setNotice('');
@@ -189,7 +179,7 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
         setDraft({ids, version});
       }}>
       <span className="floor-number">Mesa {table.id} <small>{seats(table.seats)}</small></span>
-      <span className="floor-customer">{occupied ? occupied.name : chosen ? group.name : 'Sem reserva'}</span>
+      <span className="floor-customer">{occupied ? occupied.name : chosen ? group.name : cleaning ? 'Em preparação' : 'Sem reserva'}</span>
       {occupied && <small>{occupied.time} – {end(occupied.time,occupied.duration)} · {people(occupied.people)}</small>}
       {(occupied || chosen) && <small className="floor-status">{released ? 'A libertar' : occupied ? state(occupied) : 'A juntar'}</small>}
       {groups.filter(b => b !== occupied).map(b => <small key={b.id}>{b.time} · {b.name} · {people(b.people)} · {state(b)}</small>)}
@@ -234,9 +224,10 @@ function Room({call, version, onAssigned, serviceDate, initial, onOpen, settings
         </div>
       </div>
     </>}
+    {!layout && hours.buffer>0 && <p className="room-note">A disponibilidade inclui {hours.buffer} min de preparação entre grupos.</p>}
     <p className="room-note">{layout
       ? 'Arrasta a mesa ou toca nela e depois num espaço vazio. Cada movimento altera a sala em todas as datas e fica guardado de imediato.'
-      : group ? 'Toca numa mesa para a juntar ou separar. A seleção cobre o período completo desta reserva.'
+      : group ? 'Escolhe uma mesa livre e toca na anterior para a retirar. Para juntar mesas, mantém ambas selecionadas.'
       : bookings.length ? 'Escolhe um grupo do dia ou toca numa mesa ocupada. Também podes arrastar uma mesa livre para um grupo.'
       : 'A planta mostra as mesas interiores. Usa «Organizar sala» para mudar as posições.'}</p>
     {booking && !group && <p role="alert">Esta reserva já não está ativa. Atualiza os dados antes de continuar.</p>}

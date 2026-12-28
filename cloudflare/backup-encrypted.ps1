@@ -31,6 +31,19 @@ try {
   $encrypted = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
   [IO.File]::WriteAllBytes($target, $encrypted)
   & (Join-Path $PSScriptRoot 'verify-backup.ps1') -BackupFile $target
+  # Rotate only routine copies in this user's default directory after successful verification.
+  $standard = [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'Documents\Furna-Backups'))
+  if (!$RecoverRemote -and $resolved -eq $standard) {
+    $threshold = (Get-Date).AddDays(-60)
+    $managed = Get-ChildItem -LiteralPath $resolved -Filter 'furna-*.dpapi' -File
+    foreach ($file in $managed) {
+      if ($file.Name -cmatch '^furna-[0-9]{8}-[0-9]{6}\.dpapi$' -and
+          $file.DirectoryName -eq $standard -and $file.FullName -ne $target -and
+          !($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $file.LastWriteTime -lt $threshold) {
+        Remove-Item -LiteralPath $file.FullName -ErrorAction Stop
+      }
+    }
+  }
   $complete = $true
   Write-Output "Copia cifrada verificada: $target"
   if (!$RecoverRemote) {

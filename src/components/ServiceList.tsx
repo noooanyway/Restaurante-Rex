@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
-import {active, bookingStatus, byVisit, count, displayDate, endTime, matches, message, statusLabels, tablesFor, today, type Booking, type Call} from './staff';
+import {useEffect, useState, type ReactNode} from 'react';
+import {active, bookingStatus, byVisit, count, displayDate, endTime, matches, message, statusLabels, tablesFor, today, type Block, type Booking, type Call, type Table} from './staff';
+import LiveRoom from './LiveRoom';
 import {defaultHours, isClosedDay, type ServiceHours} from '../data/serviceHours';
 import {Icon} from './Icons';
 import StaffIcon from './StaffIcon';
@@ -14,6 +15,7 @@ const empty = {
 type Props = {
   view: ListView; bookings: Booking[]; date: string; truncated?: boolean;
   call?: Call; settings?: ServiceHours;
+  refresh?: () => Promise<void>; tables?:Table[]; blocks?:Block[]; print?:ReactNode;
   open: (id: string) => void; openFloor: (booking: Booking) => void;
   searchAll: (text: string) => void; initialSearch: string;
 };
@@ -45,7 +47,7 @@ const flow = {approved:'Por chegar',arrived:'À espera',seated:'À mesa',complet
 type Archive = {bookings:Booking[];total:number};
 const serviceOf = (time:string) => time<'16:00'?'lunch':'dinner';
 
-export default function ServiceList({view, bookings, date, truncated, open, openFloor, initialSearch, searchAll, call, settings=defaultHours}: Props) {
+export default function ServiceList({view, bookings, date, truncated, open, openFloor, initialSearch, searchAll, call, settings=defaultHours, refresh, tables, blocks, print}: Props) {
   const [search, setSearch] = useState(initialSearch);
   const [state, setState] = useState(view === 'service' ? 'active' : 'all');
   const [period, setPeriod] = useState('all');
@@ -100,7 +102,11 @@ export default function ServiceList({view, bookings, date, truncated, open, open
   function clear() { setSearch(''); setWhen(''); setPeriod('all'); setState(dayView ? 'active' : 'all'); setOffset(0); }
   return <>
     {dayView && <>
-      <div className="day-totals" aria-label="Resumo do dia">
+      {date===today() && call && refresh && tables ?
+        <LiveRoom visits={base} all={bookings} tables={tables} blocks={blocks} settings={settings} call={call}
+          refresh={refresh} open={open} openFloor={openFloor} print={print}/> :
+        print && <div className="shift-print">{print}</div>}
+      <div className={'day-totals'+(date===today()?' compact-day':'')} aria-label="Resumo do dia">
         {[['all','people','Confirmadas',confirmed],['lunch','lunch','Almoço',lunch],['dinner','dinner','Jantar',dinner]].map(item => {
           const [key, icon, title, visits] = item as [string,'people'|'lunch'|'dinner',string,Booking[]];
           return <button key={key} aria-pressed={period === key} onClick={() => setPeriod(period === key ? 'all' : key)}>

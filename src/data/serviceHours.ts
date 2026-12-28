@@ -1,4 +1,9 @@
-export type ServiceHours = {
+export const defaultRules = {
+  minNotice:60, maxDays:60, grace:15, warnAfter:10, urgentAfter:30,
+  buffer:0, pendingHours:24, retentionDays:90,
+};
+export type Rules = typeof defaultRules;
+export type ServiceHours = Rules & {
   closedDays: number[];
   lunchStart: string; lunchEnd: string;
   dinnerStart: string; dinnerEnd: string;
@@ -7,7 +12,7 @@ export type ServiceHours = {
 };
 
 export const defaultHours: ServiceHours = {
-  closedDays: [1], lunchStart: '12:00', lunchEnd: '15:00',
+  ...defaultRules, closedDays: [1], lunchStart: '12:00', lunchEnd: '15:00',
   dinnerStart: '19:00', dinnerEnd: '22:00', duration: 60, version: 1,
 };
 
