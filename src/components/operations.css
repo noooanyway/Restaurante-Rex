@@ -1,0 +1,34 @@
+.profile-hint { margin:18px 0 0; color:var(--muted); font-size:.875rem; line-height:1.55 }
+.staff-alerts { display:flex; align-items:center }
+.staff .bell-switch { padding:9px 12px; font-size:.875rem }
+.staff .bell-switch[aria-pressed=true] { border-color:#8bbcae; background:var(--acid) }
+.staff .arrival-alert { position:fixed; z-index:20; inset:auto clamp(12px,3vw,48px) 24px auto; width:min(440px,calc(100vw - 24px));
+  border-radius:14px; padding:16px; background:var(--ink); color:#fff; box-shadow:0 12px 40px #102f3455 }
+.arrival-alert>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.arrival-alert>div>div { flex:1 1 11rem }
+.arrival-alert p { font-size:.9rem; margin-top:5px }
+.staff .arrival-alert button { background:var(--acid); color:var(--ink); padding:10px }
+.staff .arrival-alert .icon-button { background:transparent; color:white }
+.copy-check { max-width:1100px; display:grid; gap:20px }
+.copy-check>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:18px }
+.copy-check article { background:white; border:1px solid var(--line); padding:clamp(18px,2.4vw,36px); border-radius:16px }
+.copy-check article>div { display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:space-between; margin-bottom:26px }
+.copy-check article strong { font-size:.86rem; padding:6px 12px; border-radius:7px }
+.copy-ok { color:var(--accent); background:var(--acid) }
+.copy-bad { color:#8a3815; background:#fff0d4 }
+.copy-check article>p:first-of-type { font-size:clamp(1.3rem,2vw,1.8rem); margin:4px 0 10px; font-weight:600 }
+.copy-check article>p+p { margin-top:14px }
+.copy-check>button { justify-self:start }
+@media(max-width:720px) {
+  .staff .bell-switch { width:42px; height:44px; padding:0; gap:0; font-size:0 }
+  .staff .bell-switch svg { width:20px; height:20px }
+  .staff .arrival-alert { bottom:16px }
+  .staff .arrival-alert>div { display:grid; grid-template-columns:1fr auto }
+  .staff .arrival-alert .icon-button { grid-column:2; grid-row:1 }
+  .staff .arrival-alert button:not(.icon-button) { grid-column:1/-1 }
+}
+@media(max-width:360px) {
+  .staff .staff-head { padding:8px; gap:4px }
+  .staff .staff-head .new-booking { padding:9px; font-size:.87rem }
+  .staff .staff-head .new-booking svg { display:none }
+}

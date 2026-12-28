@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 export function createTestD1() {
   const db = new DatabaseSync(':memory:');
-  const migrations = [2,3,4,5,6,7,8].map(n => `migration-00${n}.sql`);
+  const migrations = [2,3,4,5,6,7,8,9].map(n => `migration-00${n}.sql`);
   for (const file of ['schema.sql', ...migrations]) {
     db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
   }

@@ -122,6 +122,34 @@
 .staff-state.pending { background:#fff0ce; color:#845005 }
 .staff-state.approved { background:#dff2e8; color:#11624a }
 .staff-state.rejected,.staff-state.cancelled { background:#faeae6; color:#933b2b }
+.staff-state.arrived,.staff .floor .floor-table.arrived,.staff .staff-agenda .agenda-event.arrived { background:#e1efff; color:#175282; border-color:#5e98d0 }
+.staff-state.seated,.staff .floor .floor-table.seated,.staff .staff-agenda .agenda-event.seated { background:#ebe9ff; color:#483785; border-color:#8877c7 }
+.staff-state.completed,.staff .staff-agenda .agenda-event.completed { background:#e9eeec; color:#405650; border-color:#8da59b }
+.staff-state.no_show,.staff .staff-agenda .agenda-event.no_show { color:#912d2d; background:#fde9e5; border-color:#cc675b }
+.row-interval { display:grid; gap:3px }
+.row-interval small { font-size:.8rem }
+.room-flow { display:flex; flex-wrap:wrap; margin-top:14px; gap:8px }
+.room-flow .flow-filter { border:1px solid var(--line); color:var(--ink); background:#fff; padding:8px 12px; min-height:42px; font-size:.9rem; gap:8px; flex:auto }
+.room-flow .flow-filter strong { display:grid; place-items:center; min-width:25px; padding:2px 5px; line-height:1.4; font-size:.9rem; border-radius:7px; background:#e5f2e9 }
+.room-flow .flow-filter.arrived strong { background:#e1efff; color:#175282 }
+.room-flow .flow-filter.seated strong { background:#ebe9ff; color:#483785 }
+.room-flow .flow-filter.completed strong { background:#e9eeec; color:#405650 }
+.room-flow .flow-filter.no_show strong { background:#fde9e5; color:#912d2d }
+.staff .room-flow button[aria-pressed=true] { background:var(--ink); color:#fff }
+.staff .room-flow button[aria-pressed=true] strong { color:var(--ink); background:#fff }
+.room-flow + .list-tools { margin-top:14px }
+.archive-count { font-size:.92rem; font-weight:600; color:var(--muted); margin-top:16px }
+.archive-pages { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; margin:24px 0 }
+.visit-stage { margin:0 0 20px; padding-bottom:18px; border-bottom:1px solid var(--line) }
+.visit-progress { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; justify-content:space-between; margin-bottom:10px }
+.visit-stage>small { display:block; margin-top:8px }
+.staff .agenda-legend { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.staff .agenda-legend .staff-state { padding:4px 8px }
+.staff .agenda-hours-scale .agenda-scale { display:flex; justify-content:space-between }
+.staff .staff-agenda .agenda-status { font-size:.8rem; font-weight:600 }
+.staff .agenda-chart .agenda-shift { background-image:linear-gradient(to right,transparent calc(100% - 1px), #e4ece9 calc(100% - 1px)) }
+.staff .agenda-chart.stacked .agenda-shift:not(.empty) { display:flex; flex-direction:column; gap:5px }
+.staff .agenda-chart.stacked .agenda-shift { background-image:none }
 .list-empty { display:grid; gap:10px; place-items:center; text-align:center; margin-block:22px; padding:54px 24px; color:var(--muted) }
 .list-empty h2 { color:var(--ink); margin-top:6px }
 .staff .staff-guide-link { margin-top:20px }
@@ -241,6 +269,16 @@ body:has(.staff-dialog[open]) { overflow:hidden }
  .staff-dialog>header { padding:9px 12px 9px 18px }
  .staff-dialog>header h2 { font-size:1.2rem }
  .sheet-summary { padding:14px }
+ .staff .agenda-chart .agenda-shift { background-image:none }
+ .room-flow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+ .room-flow .flow-filter { font-size:.78rem; flex-direction:column; padding:7px 3px; gap:4px; font-weight:600 }
+ .room-flow .flow-filter.completed { grid-column:span 2; flex-direction:row }
+ .room-flow .flow-filter.no_show { flex-direction:row }
+ .archive-pages { flex-wrap:wrap; gap:6px 10px }
+ .archive-pages button.staff-outline { padding:8px 10px }
+ .archive-pages span { font-size:.875rem }
+ .visit-stage .staff-actions button { flex:1 1 auto }
+ .staff .booking-link .staff-state { max-width:122px }
 }
 @media(max-width:540px) {
  .staff-form { grid-template-columns:minmax(0,1fr) }
@@ -259,4 +297,8 @@ body:has(.staff-dialog[open]) { overflow:hidden }
  .sheet-footer button { padding-inline:10px; font-size:.9rem }
  .staff .staff-quick button { flex:auto; min-height:48px }
  .staff-blocks .staff-form,.staff-add { padding:12px }
+ .room-flow .flow-filter.no_show { flex-wrap:wrap }
+}
+@container room (max-width: 52rem) {
+ .staff .agenda-chart .agenda-shift { background-image:none }
 }

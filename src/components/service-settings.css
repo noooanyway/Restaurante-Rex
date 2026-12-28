@@ -1,0 +1,32 @@
+.service-settings { max-width:900px; display:grid; grid-template-columns:minmax(0,1fr); gap:24px }
+.service-settings form,.hours-sheet { display:grid; grid-template-columns:minmax(0,1fr); gap:18px }
+.hours-sheet,.hours-history {
+  padding:clamp(18px,3vw,28px); min-width:0; margin:0; border:1px solid var(--line);
+  background:var(--staff-bg); border-radius:16px;
+}
+.hours-sheet p,.hours-preview p { margin-top:6px; font-size:.95rem; color:var(--muted) }
+.hours-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px }
+.admin-page .hours-days button { flex-direction:column; gap:4px; padding:12px 2px }
+.hours-days span { font-weight:500; font-size:.8rem }
+.hours-periods { padding-top:20px; border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px }
+.hours-period h3 { display:flex; align-items:center; gap:8px; margin-bottom:12px }
+.hours-period>div,.hours-duration { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.hours-period input[type=time] { appearance:none; text-align:left }
+.hours-duration { grid-template-columns:minmax(160px,1fr) 2fr; align-items:end; gap:24px }
+.hours-duration small { align-self:center }
+.hours-preview { padding:18px 22px; border-radius:14px; background:var(--acid); display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
+.hours-preview p { margin:0 0 4px }
+.hours-preview>div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; font-size:.95rem }
+.hours-history summary { font-weight:600; cursor:pointer }
+.hours-history article,.hours-history>p { border-top:1px solid var(--line); margin-top:16px; padding-top:16px }
+.hours-history article p { margin:4px 0 12px }
+.service-settings :is(.staff-notice,.staff-success,.admin-alert) { margin:0 }
+@media (max-width:750px) {
+  .hours-days { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .hours-periods,.hours-duration { grid-template-columns:minmax(0,1fr); gap:16px }
+  .service-settings .staff-actions button { width:100% }
+}
+@media (max-width:380px) {
+  .hours-days { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .hours-period>div { grid-template-columns:minmax(0,1fr) }
+}

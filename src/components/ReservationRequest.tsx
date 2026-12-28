@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { bookingConfig } from '@/data/booking';
+import { addMinutes, daysOpen, defaultHours, durationText, isClosedDay, validTimes, type ServiceHours } from '@/data/serviceHours';
+import { useBookingRequestId } from './useBookingRequestId';
+import { publishHours, usePublicHours } from './usePublicHours';
 import Telephone from './Telephone';
 import { Icon } from './Icons';
 import styles from './ReservationRequest.module.css';
@@ -35,18 +38,19 @@ function nextDay(date: string, offset = 1) {
   return day.toISOString().slice(0, 10);
 }
 
-function closed(date: string) {
-  return bookingConfig.serviceHours.closedWeekdays.includes(dayOf(date).getUTCDay());
+function nextOpening(day:string, settings:ServiceHours) {
+  let date=day;
+  for (let i=0;i<6 && isClosedDay(date,settings) && date<'9999-12-31';i++) date=nextDay(date);
+  return date;
+}
+
+function firstAvailableDay(today:string, clock:string, settings:ServiceHours) {
+  const hasFuture = validTimes(settings,today).some(time=>time>clock);
+  return nextOpening(hasFuture ? today : nextDay(today),settings);
 }
 
 function serviceOf(time: string): Service {
   return time < '16:00' ? 'Almoço' : 'Jantar';
-}
-
-function visitHours(time: string) {
-  const end = new Date('2000-01-01T' + time + ':00Z');
-  end.setUTCMinutes(end.getUTCMinutes() + bookingConfig.durationMinutes);
-  return time + ' – ' + end.toISOString().slice(11, 16);
 }
 
 function Reference({ value }: { value: string }) {
@@ -82,6 +86,11 @@ function ServiceIcon({ service }: { service: Service }) {
 
 export default function ReservationRequest() {
   const [today, setToday] = useState('');
+  const liveHours = usePublicHours();
+  const [offeredHours,setOfferedHours] = useState<ServiceHours>();
+  const hours = offeredHours ?? liveHours ?? defaultHours;
+  const closed = (date:string)=>isClosedDay(date,hours);
+  const requestId = useBookingRequestId();
   const [firstOpen, setFirstOpen] = useState('');
   const [date, setDate] = useState('');
   const [group, setGroup] = useState<Group>({ adults: 2, children: 0, babies: 0 });
@@ -115,16 +124,16 @@ export default function ReservationRequest() {
   const firstDay = today && nextDay(today, Math.floor(elapsed / 7) * 7);
 
   useEffect(() => {
+    if (liveHours===undefined || today) return;
     const [day, hour] = azores.format(new Date()).split(' ');
+    const first=firstAvailableDay(day,hour,liveHours ?? defaultHours);
     setToday(day);
-    let first = hour >= '21:00' ? nextDay(day) : day;
-    if (closed(first)) first = nextDay(first);
     setFirstOpen(first);
     setDate(first);
-  }, []);
+  }, [liveHours,today]);
 
   useEffect(() => {
-    if (!api || !date || date < today || closed(date)) return;
+    if (!api || !date || date < today) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       controller.abort();
@@ -133,9 +142,15 @@ export default function ReservationRequest() {
     fetch(`${api}/availability?date=${date}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error();
-        const { slots: options }: { slots: Slot[] } = await response.json();
+        const { slots: options, settings }: { slots: Slot[]; settings?: ServiceHours } = await response.json();
         if (!Array.isArray(options)) throw new Error();
         if (controller.signal.aborted) return;
+        if (settings) {
+          publishHours(settings);
+          setOfferedHours(settings);
+          const [day,hour] = azores.format(new Date()).split(' ');
+          setFirstOpen(firstAvailableDay(day,hour,settings));
+        }
         setSlots(options);
         setAvailability('ready');
       })
@@ -171,7 +186,7 @@ export default function ReservationRequest() {
 
   function changeWeek(offset: number) {
     const target = nextDay(date && date >= today ? date : today, offset * 7);
-    changeDay(target < firstOpen ? firstOpen : closed(target) ? nextDay(target) : target);
+    changeDay(target < firstOpen ? firstOpen : nextOpening(target,hours));
   }
 
   function changeGroup(kind: keyof Group, delta: number) {
@@ -211,15 +226,16 @@ export default function ReservationRequest() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 30000);
     try {
+      const payload = { date, time, people, name, phone, email, children: group.children,
+        babies: group.babies, chair, message: read('message'),settingsVersion:offeredHours?.version };
       const response = await fetch(`${api}/bookings`, {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, time, people, name, phone, email, children: group.children,
-          babies: group.babies, chair, message: read('message') }),
+        body: JSON.stringify({...payload,requestId:requestId(payload)}),
       });
       if (response.status === 409) {
         changeDay(date, true);
         setContacts(false);
-        return setError('Já não há lugares suficientes a essa hora. Escolha outro horário. Guardámos os contactos neste formulário.');
+        return setError('A disponibilidade mudou. Escolha novamente o horário. Guardámos os contactos neste formulário.');
       }
       const result = await response.json();
       if (!response.ok && response.status < 500) {
@@ -229,7 +245,7 @@ export default function ReservationRequest() {
       setReference(result.id);
       form.current?.reset();
     } catch {
-      setError('Não foi possível confirmar a receção do pedido. Antes de o repetir, contacte a Furna.');
+      setError('Não foi possível confirmar a receção do pedido. Pode voltar a enviar os mesmos dados nesta página. Antes de alterar o pedido, contacte a Furna.');
     } finally {
       window.clearTimeout(timer);
       setSending(false);
@@ -239,7 +255,7 @@ export default function ReservationRequest() {
   const summary = (
     <dl className={styles.summary}>
       <div><dt>Data</dt><dd>{dateLabel}</dd></div>
-      <div><dt>Hora</dt><dd>{time ? visitHours(time) : 'Por escolher'}</dd></div>
+      <div><dt>Hora</dt><dd>{time ? time+' – '+addMinutes(time,hours.duration) : 'Por escolher'}</dd></div>
       <div><dt>Grupo</dt><dd>{peopleLabel}
         {(contacts || reference) && <small>{composition}</small>}
         {chair && <small>Cadeira de bebé</small>}
@@ -266,10 +282,11 @@ export default function ReservationRequest() {
     <section className={styles.page} id="reservas" aria-labelledby="booking-title">
       <div className={styles.intro}>
         <div>
-          <p className={styles.kicker}>{api && <>Passo {contacts ? 2 : 1} de 2 · </>}Sala interior · 1 hora</p>
+          <p className={styles.kicker}>{api && <>Passo {contacts ? 2 : 1} de 2 · </>}Sala interior{(offeredHours || liveHours) && <> · {durationText(hours.duration)}</>}</p>
           <h1 tabIndex={-1} id="booking-title" ref={heading}>{contacts ? 'Os seus contactos' : 'Reservar mesa'}</h1>
         </div>
-        <p>Terça a domingo · Hora dos Açores<br />12:00–15:00 &nbsp; / &nbsp; 19:00–22:00</p>
+        <p>{(offeredHours || liveHours) && <>{daysOpen(hours)} · </>}Hora dos Açores<br />
+          {(offeredHours || liveHours) && <>{hours.lunchStart}–{hours.lunchEnd} &nbsp; / &nbsp; {hours.dinnerStart}–{hours.dinnerEnd}</>}</p>
       </div>
 
       {!api ? <p className={styles.notice}>As reservas online estão indisponíveis. Para reservar, ligue <Telephone />.</p> : <>
@@ -305,12 +322,11 @@ export default function ReservationRequest() {
             <div role="status" className={styles.availability}>
               {!date && today ? 'Escolha a data da visita.'
                 : date && date < today ? 'Escolha uma data a partir de hoje.'
-                : date && closed(date) ? 'Encerramos à segunda-feira. Escolha outro dia.'
+                : date && availability==='ready' && closed(date) ? 'A Furna encerra neste dia da semana. Escolha outro dia.'
                 : availability === 'loading' ? 'A consultar as mesas disponíveis…'
                 : availability === 'error' ? <>Não foi possível consultar os horários. <button type="button" onClick={() => changeDay(date, true)}>Tentar novamente</button></>
                 : !available(period) ? <>Não há horários para {peopleLabel} neste dia. <button type="button" onClick={() => {
-                  const next = nextDay(date);
-                  changeDay(closed(next) ? nextDay(next) : next);
+                  changeDay(nextOpening(nextDay(date),hours));
                 }}>Ver próximo dia de abertura</button></>
                 : null}
             </div>

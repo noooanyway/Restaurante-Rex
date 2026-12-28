@@ -1,23 +1,55 @@
-# Cópia independente cifrada para o perfil Windows. Requer sessão Wrangler válida.
-param([string]$BackupDirectory = (Join-Path $env:USERPROFILE 'Documents\Furna-Backups'))
+# Windows PowerShell 5.1. Only encrypted files leave memory. Run as the owner.
+param(
+  [string]$BackupDirectory = (Join-Path $env:USERPROFILE 'Documents\Furna-Backups'),
+  [switch]$RecoverRemote,
+  [ValidatePattern('^[0-9]{10}$')][string]$Stamp
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security
-New-Item -ItemType Directory -Force -Path $BackupDirectory | Out-Null
-$resolved = (Resolve-Path -LiteralPath $BackupDirectory).Path
-$repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-if ($resolved -eq $repository -or $resolved.StartsWith($repository + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'A cópia não pode ficar no repositório.' }
-$temp = Join-Path $env:TEMP ('furna-export-' + [Guid]::NewGuid().ToString('N') + '.sql')
-$target = Join-Path $resolved ('furna-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.dpapi')
-Push-Location $repository
+$tool = Join-Path $PSScriptRoot 'backup-tool.mjs'
+$node = (Get-Command node.exe -ErrorAction Stop).Source
+$previous = $env:FURNA_BACKUP_PIPE
+$complete = $false
 try {
-  # Evita guardar no registo o link temporário de exportação emitido pelo Wrangler.
-  & npx.cmd wrangler d1 export furna-reservas --remote --output $temp --skip-confirmation *> $null
-  if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $temp)) { throw 'Falha na exportação D1; verifica a sessão Wrangler e a rede.' }
-  $bytes = [IO.File]::ReadAllBytes($temp)
+  $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+  $resolved = [IO.Path]::GetFullPath($BackupDirectory)
+  if ($resolved -eq $repository -or $resolved.StartsWith($repository + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'A copia nao pode ficar no repositorio.'
+  }
+  New-Item -ItemType Directory -Force -Path $resolved | Out-Null
+  $prefix = if ($RecoverRemote) { 'furna-recuperada-' } else { 'furna-' }
+  $target = Join-Path $resolved ($prefix + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.dpapi')
+  if (Test-Path -LiteralPath $target) { throw 'Destino ja ocupado.' }
+  $env:FURNA_BACKUP_PIPE = '1'
+  if ($RecoverRemote) {
+    $encoded = & $node --no-warnings $tool remote $Stamp
+  } else {
+    $encoded = & $node --no-warnings $tool local
+  }
+  if ($LASTEXITCODE -ne 0 -or !$encoded) { throw 'Falha na leitura e verificacao da base.' }
+  $bytes = [Convert]::FromBase64String($encoded)
   $encrypted = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
   [IO.File]::WriteAllBytes($target, $encrypted)
-  Write-Output "Cópia cifrada criada: $target"
+  & (Join-Path $PSScriptRoot 'verify-backup.ps1') -BackupFile $target
+  $complete = $true
+  Write-Output "Copia cifrada verificada: $target"
+  if (!$RecoverRemote) {
+    & $node --no-warnings $tool success
+    if ($LASTEXITCODE -ne 0) { throw 'Copia local criada, sem confirmacao no painel.' }
+  }
+} catch {
+  if (!$RecoverRemote -and !$complete) {
+    try { & $node --no-warnings $tool failure } catch { }
+  }
+  # A secondary alert independent of the network and cloud status.
+  if (!$RecoverRemote) {
+    try {
+      $alerts = Join-Path $env:LOCALAPPDATA 'Furna'
+      New-Item -ItemType Directory -Force -Path $alerts | Out-Null
+      Add-Content -LiteralPath (Join-Path $alerts 'backup-falhas.log') -Value ((Get-Date -Format 's')+' Falha na copia ou na comunicacao. Verificar FurnaBackup.')
+    } catch { }
+  }
+  throw 'Falha de copia ou confirmacao. Verifique rede, Wrangler e espaco em disco.'
 } finally {
-  if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
-  Pop-Location
+  $env:FURNA_BACKUP_PIPE = $previous
 }

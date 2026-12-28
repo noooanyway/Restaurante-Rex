@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ServiceHours } from '../data/serviceHours';
 import { ContactFields, GroupFields, contact, group } from './BookingFields';
 import ReservationHistory from './ReservationHistory';
 import StaffDialog from './StaffDialog';
 import StaffIcon from './StaffIcon';
-import { active, count, displayDate, endTime, message, states, tablesFor, timeZone, today, type Booking, type Call } from './staff';
+import { active, bookingStatus, clock, count, displayDate, endTime, message, states, statusLabels, tablesFor, timeZone, today, type Booking, type Call, type ServiceState } from './staff';
+import { useBookingRequestId } from './useBookingRequestId';
 
 type Props = {
   initial?: Booking;
   actor?: string;
+  settings?: ServiceHours;
   date: string;
   call: Call;
   close: () => void;
@@ -22,8 +25,52 @@ const titles = {
 };
 type Mode = keyof typeof titles;
 
-export default function BookingSheet({initial, actor, date, call, close, openFloor, saved}: Props) {
+const serviceFeedback = {
+  approved:'Reserva confirmada novamente.', arrived:'Chegada registada. O grupo aguarda mesa.',
+  seated:'Grupo sentado. Ao sair, conclui o serviço para libertar a mesa.',
+  completed:'Serviço concluído. As mesas ficaram livres.',
+  no_show:'Falta registada. As mesas ficaram livres.',
+};
+
+function ServiceActions({visit, busy, change}: {
+  visit:Booking; busy:boolean; change:(state:ServiceState|null)=>void;
+}) {
+  const [now,setNow] = useState(clock);
+  useEffect(()=>{
+    const tick = window.setInterval(()=>setNow(clock()),15000);
+    return ()=>window.clearInterval(tick);
+  },[]);
+  if (visit.date!==today()) return null;
+  const stage = visit.service_state;
+  const release = (state:'completed'|'no_show') => {
+    const action = state==='completed'?'Concluir o serviço de ':'Registar a falta de ';
+    if (window.confirm(action+visit.name+' e libertar as mesas desta reserva?')) change(state);
+  };
+  return <section className="visit-stage" aria-label="Serviço na sala">
+    <div className="visit-progress">
+      <strong>Serviço na sala</strong>
+      <small>{stage==='completed'||stage==='no_show'?'Mesas libertadas':tablesFor(visit)}</small>
+    </div>
+    <div className="staff-actions">
+      {!stage && <button disabled={busy} onClick={()=>change('arrived')}>Registar chegada</button>}
+      {(!stage || stage==='arrived') && <button disabled={busy} className={!stage?'staff-outline':''} onClick={()=>change('seated')}>Sentar grupo</button>}
+      {!stage && now>=visit.time && <button className="staff-text danger" disabled={busy} onClick={()=>release('no_show')}>Não compareceu</button>}
+      {stage==='arrived' && <button className="staff-text" disabled={busy} onClick={()=>change(null)}>Anular chegada</button>}
+      {stage==='seated' && <>
+        <button disabled={busy} onClick={()=>release('completed')}>Concluir e libertar</button>
+        <button className="staff-text" disabled={busy} onClick={()=>change('arrived')}>Voltar à espera</button>
+      </>}
+      {stage==='no_show' && <button className="staff-outline" disabled={busy} onClick={()=>change(null)}>Anular falta</button>}
+      {stage==='completed' && <button className="staff-outline" disabled={busy} onClick={()=>change('seated')}>Reabrir serviço</button>}
+    </div>
+    {(stage==='completed'||stage==='no_show') && <small>Para anular, as mesas têm de continuar disponíveis.</small>}
+  </section>;
+}
+
+export default function BookingSheet({initial, actor, date, call, close, openFloor, saved, settings}: Props) {
+  const requestId = useBookingRequestId();
   const [booking, setBooking] = useState(initial);
+  const [revision,setRevision] = useState(0);
   const [mode, setMode] = useState<Mode>(booking ? 'details' : 'manual');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -54,6 +101,7 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         const fresh = await saved(result.id || b?.id || '', newDate || b?.date || date);
         if (!fresh) throw Error();
         setBooking(fresh);
+        setRevision(n=>n+1);
         setMode('details');
       } catch {
         setStale(true);
@@ -75,14 +123,17 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
     {error && <p role="alert" ref={alert} tabIndex={-1} className="admin-alert">{error}</p>}
     {!stale && <>
       {b && <div className="sheet-summary">
-        <div className="staff-actions"><h3>{b.name}</h3><span className={'staff-state '+b.status}>{states[b.status]}</span></div>
-        <p>{displayDate(b.date)} · <strong>{b.time} – {endTime(b.time)}</strong></p>
+        <div className="staff-actions"><h3>{b.name}</h3><span className={'staff-state '+bookingStatus(b)}>{statusLabels[bookingStatus(b)]}</span></div>
+        <p>{displayDate(b.date)} · <strong>{b.time} – {endTime(b.time,b.duration ?? settings?.duration)}</strong></p>
         <p>{count(b.people, 'pessoa')} · {tablesFor(b)}</p>
         <p>{[count(b.people-b.children-b.babies, 'adulto'), b.children && count(b.children, 'criança'),
           b.babies && count(b.babies, 'bebé'), b.chair && 'Cadeira de bebé'].filter(Boolean).join(' · ')}</p>
         {b.message && <p className="staff-note"><strong>Observações</strong> · {b.message}</p>}
       </div>}
       {b && mode === 'details' && <>
+        {b.status==='approved' && <ServiceActions visit={b} busy={busy} change={state=>{
+          void save('/admin/service','POST',{id:b.id,state,previous:b.service_state ?? null},serviceFeedback[state ?? 'approved']);
+        }}/>}
         {b.status === 'pending' && <div className="sheet-decision">
           <button onClick={() => navigate('approved')}>Aprovar pedido</button>
           <button className="staff-outline danger" onClick={() => navigate('rejected')}>Recusar</button>
@@ -98,13 +149,13 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
           {b.email && <a className="staff-link" target="_blank" rel="noopener noreferrer" href={'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(b.email)+'&su='+encodeURIComponent('Furna — esclarecimento sobre a reserva '+b.id)}>Pedir esclarecimento no Gmail</a>}
         </div>
         {active(b) && <div className="sheet-tools">
-          <button className="staff-outline" onClick={() => navigate('visit')}><StaffIcon name="service"/>Data, hora e grupo</button>
+          {!b.service_state && <button className="staff-outline" onClick={() => navigate('visit')}><StaffIcon name="service"/>Data, hora e grupo</button>}
           <button className="staff-outline" onClick={() => navigate('contact')}><StaffIcon name="edit"/>Contactos e notas</button>
-          <button className="staff-outline" onClick={() => openFloor(b)}><StaffIcon name="floor"/>Atribuir mesas</button>
+          <button className="staff-outline" disabled={busy} onClick={() => openFloor(b)}><StaffIcon name="floor"/>Atribuir mesas</button>
         </div>}
-        <ReservationHistory id={b.id} call={call}/>
+        <ReservationHistory key={revision} id={b.id} call={call}/>
         <p className="sheet-id">Referência · {b.id}</p>
-        {b.status === 'approved' && <button className="staff-text danger" onClick={() => navigate('cancelled')}>Cancelar reserva</button>}
+        {b.status === 'approved' && !b.service_state && <button className="staff-text danger" onClick={() => navigate('cancelled')}>Cancelar reserva</button>}
       </>}
       {decision && b && <>
         <p>{decision === 'approved' ? 'A mesa fica confirmada para este grupo.' : 'As mesas ficam livres para outros pedidos. Esta ação não pode ser anulada.'} A seguir, avisa o cliente e regista o contacto.</p>
@@ -129,7 +180,8 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         e.preventDefault();
         const fields = new FormData(e.currentTarget);
         if (mode === 'manual') {
-          void save('/admin/manual','POST',{...group(fields),...contact(fields)},'Reserva confirmada. Comunica a hora e a data ao cliente.', String(fields.get('date')));
+          const values = {...group(fields),...contact(fields)};
+          void save('/admin/manual','POST',{...values,requestId:requestId(values)},'Reserva confirmada. Comunica a hora e a data ao cliente.', String(fields.get('date')));
         } else if (b && mode === 'visit') {
           void save('/admin/edit','PATCH',{id:b.id,...group(fields)},'Visita alterada. Verifica as mesas atribuídas.',String(fields.get('date')));
         } else if (b) {

@@ -21,6 +21,16 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
     let checking = false;
     let stopped = false;
     let alarm:number;
+    // Tabs sharing a shift must agree on input, not on passive refreshes.
+    const activity = typeof BroadcastChannel==='undefined'?null:new BroadcastChannel('furna.gestao.atividade');
+    let announced=0;
+    if (activity) activity.onmessage = ({data})=>{
+      if (stopped || typeof data!=='number' || data<=lastInput || data>Date.now() || data>=idleEnd) return;
+      lastInput=data;
+      reported=data;
+      idleEnd=data+idleMs;
+      inspect();
+    };
 
     function inspect() {
       if (stopped) return false;
@@ -53,9 +63,16 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
           setOffline(true);
           return;
         }
-        reported = input;
+        reported = Math.max(input,reported);
         absoluteEnd = Math.min(absoluteEnd,now+data.remaining*1000);
-        if (lastInput===input) idleEnd = Math.min(idleEnd,now+data.idleRemaining*1000);
+        if (lastInput===input) {
+          // A sibling tab can report more recent input while this tab is suspended.
+          const serverEnd = now+Math.min(idleMs,data.idleRemaining*1000);
+          if (serverEnd>idleEnd+2000) {
+            idleEnd=serverEnd;
+            lastInput=reported=idleEnd-idleMs;
+          } else idleEnd=Math.min(idleEnd,serverEnd);
+        }
         setOffline(false);
         inspect();
       } catch {
@@ -75,6 +92,7 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
       if (now===lastInput) return;
       const wasIdle = now-lastInput>60000;
       lastInput = now;
+      if (now-announced>1000) {activity?.postMessage(now);announced=now;}
       idleEnd = now+idleMs;
       inspect();
       if (wasIdle || now-lastCheck>=30000) void check();
@@ -91,6 +109,7 @@ export function useShift(shift:Shift, call:Call, logout:(reason?:EndReason)=>voi
     inspect();
     return ()=>{
       stopped=true;
+      activity?.close();
       window.clearTimeout(alarm);
       window.clearInterval(poll);
       for (const name of events) window.removeEventListener(name,interact,true);

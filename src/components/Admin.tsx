@@ -15,7 +15,9 @@ import ScheduleBlocks from './ScheduleBlocks';
 import { clock, displayDate, message, shift, today, type Booking, type Call, type Snapshot } from './staff';
 import { DeviceEntry, OwnerAccess } from './StaffAccess';
 import { useShift, type EndReason, type Login, type Shift } from './useShift';
-import { forgetShift, readPage, readShift, rememberPage, rememberShift } from './shiftStorage';
+import { forgetShift, profileChanged, readPage, readShift, rememberPage, rememberShift } from './shiftStorage';
+import { BackupHealth, RequestAlerts } from './Operations';
+import ServiceSettings from './ServiceSettings';
 import './admin.css';
 import './staff-access.css';
 
@@ -24,18 +26,19 @@ const api = process.env.NEXT_PUBLIC_BOOKING_API || 'https://furna-reservas.baddu
 const views = {
   service: 'Serviço do dia', pending: 'Por aprovar', contact: 'Por contactar', all: 'Todas as reservas',
   agenda: 'Agenda por mesa', floor: 'Planta da sala', blocks: 'Bloqueios', settings: 'Mesas e lugares', emails: 'Emails', access: 'Acessos',
+  hours:'Horários', backups:'Cópias de segurança',
 };
 type View = keyof typeof views;
 const groups: {name:string; entries:View[]}[] = [
   {name:'Reservas', entries:['service','pending','contact','all']},
   {name:'Sala', entries:['agenda','floor','blocks']},
-  {name:'Definições', entries:['settings','emails','access']},
+  {name:'Definições', entries:['hours','settings','emails','access','backups']},
 ];
 const isList = (view: View): view is ListView => ['service','pending','contact','all'].includes(view);
 async function request(path: string, method = 'GET', data?: object, session?: string, expire?: () => void) {
   const response = await fetch(api + path, {
     signal: AbortSignal.timeout(20000),
-    keepalive: path==='/admin/session/logout',
+    keepalive: path==='/admin/session/logout'||path==='/admin/session/check',
     method, cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session}` } : {}) },
     body: data ? JSON.stringify(data) : undefined,
@@ -109,10 +112,19 @@ export default function Admin() {
     function show(event:PageTransitionEvent) {
       if (event.persisted && !invitation && !current.current) setRetry(n=>n+1);
     }
+    function updated(event:StorageEvent) {
+      if (!profileChanged(event) || invitation) return;
+      current.current='';
+      setShift(undefined);
+      setRecovery('checking');
+      setRetry(n=>n+1);
+    }
+    window.addEventListener('storage',updated);
     window.addEventListener('pagehide',hide);
     window.addEventListener('pageshow',show);
     return ()=>{
       cancelled=true;
+      window.removeEventListener('storage',updated);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('pageshow',show);
     };
@@ -162,7 +174,7 @@ export default function Admin() {
         recovery==='unavailable' ? <div className="device-entry">
           <p role="alert">Não foi possível verificar a sessão. Confirma a ligação à Internet e tenta novamente.</p>
           <button onClick={()=>{setRecovery('checking');setRetry(n=>n+1);}}>Tentar novamente</button>
-          <button className="staff-text" onClick={()=>{forgetShift();setRecovery('done');}}>Esquecer sessão neste separador</button>
+          <button className="staff-text" onClick={()=>{forgetShift();setRecovery('done');}}>Esquecer sessão neste navegador</button>
         </div> : <>
         {!invitation && <form onSubmit={login}>
           <label>Chave de acesso<input type="password" name="password" autoComplete="current-password" required /></label>
@@ -174,6 +186,7 @@ export default function Admin() {
         <DeviceEntry call={request} invitation={invitation} busy={busy} setBusy={setBusy} report={setError}
           close={()=>{setInvitation('');setError('');}}
           enter={enter}/>
+        {!invitation && <p className="profile-hint">A sessão mantém-se neste navegador até 8 horas e bloqueia após 30 minutos sem atividade. Num equipamento partilhado, usa <strong>Sair</strong> no fim do turno.</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
         </>}
         <a className="staff-link" href="../">Voltar ao site</a>
@@ -285,7 +298,9 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   async function saved(id:string, day:string) {
     const result = await load(day);
     if (dialog === 'new' || day !== date) setView('service');
-    return result.bookings.find(b => b.id === id);
+    const row=result.bookings.find(b => b.id === id);
+    if (row || !result.truncated) return row;
+    return (await call('/admin?id='+encodeURIComponent(id)) as Snapshot).bookings[0];
   }
   async function saveTable(path:string, method:string, values:object, feedback:string) {
     if (busy) return;
@@ -340,6 +355,8 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         <span className="staff-eyebrow">Gestão de reservas</span>
         <div className="staff-actions">
           {updated && <small>Atualizado às {updated} · Açores</small>}
+            <RequestAlerts snapshot={snapshot} call={call} reload={async()=>{await load(date,true);}} disabled={busy||!!dialog}
+            list={()=>navigate('pending')} open={open}/>
           <button className="icon-button" aria-label="Atualizar" title="Atualizar" disabled={busy} onClick={()=>reload(date)}><StaffIcon name="refresh"/></button>
           <button className="new-booking" disabled={busy || !snapshot} onClick={()=>setDialog('new')}><StaffIcon name="plus"/>Nova reserva</button>
         </div>
@@ -362,16 +379,18 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
           </div>}
         </div>
         {warning && <p role="alert" className="staff-notice shift-warning">{warning}</p>}
+        {!manager && snapshot && <BackupHealth call={call} details={view==='backups'} show={()=>navigate('backups')} version={version}/>}
         {sessionInfo.temporary && <p role="status" className="staff-notice">O navegador não conseguiu guardar esta sessão. Se recarregares a página, terás de voltar a entrar.</p>}
         {busy && <p role="status" className="staff-loading">A atualizar…</p>}
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
         {snapshot && <>
-          {isList(view) && <ServiceList key={view+'-'+date+'-'+query} view={view} date={date} bookings={bookings} truncated={snapshot.truncated}
+          {isList(view) && <ServiceList call={call} settings={snapshot.settings} key={view+'-'+date+'-'+query} view={view} date={date} bookings={bookings} truncated={snapshot.truncated}
             open={open} openFloor={openFloor} initialSearch={query} searchAll={q=>navigate('all',q)}/>}
-          {view==='agenda' && <TableAgenda bookings={bookings} tables={tables} date={date} call={call} version={version} onOpen={open}/>}
-          {view==='floor' && <FloorPlan call={call} version={version} onAssigned={refresh} serviceDate={date} initial={floorStart} onOpen={open}/>}
-          {view==='blocks' && <ScheduleBlocks key={date} call={call} onChanged={refresh} serviceDate={date} version={version}/>}
+          {view==='agenda' && <TableAgenda settings={snapshot.settings} bookings={bookings} tables={tables} date={date} call={call} version={version} onOpen={open}/>}
+          {view==='floor' && <FloorPlan settings={snapshot.settings} call={call} version={version} onAssigned={refresh} serviceDate={date} initial={floorStart} onOpen={open}/>}
+          {view==='blocks' && <ScheduleBlocks settings={snapshot.settings} key={date} call={call} onChanged={refresh} serviceDate={date} version={version}/>}
+          {!manager && view==='hours' && <ServiceSettings settings={snapshot.settings} call={call} refresh={refresh}/>}
           {!manager && view==='settings' && <TableSettings tables={tables} busy={busy} save={saveTable}/>}
           {!manager && view==='access' && <OwnerAccess call={call} version={version}/>}
           {!manager && view==='emails' && <StaffEmails snapshot={snapshot} open={open} call={call} version={version} refresh={refresh}/>}
@@ -383,18 +402,20 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
     {dialog==='guide' && <StaffDialog title="Guia rápido da equipa" close={()=>setDialog(undefined)}>
       <div className="staff-guide">
         <strong>Ao começar o turno</strong>
+        <p>Seleciona Ativar som para testar a campainha. Mantém o painel aberto para ver e ouvir avisos de novos pedidos.</p>
         <p>Confirma a data e as chegadas em Serviço do dia. Os totais contam só pessoas confirmadas. Os pedidos pendentes também ocupam mesas.</p>
         <button className="staff-outline" onClick={()=>navigate('pending')}>Por aprovar · {taskCounts.pending}</button>
         <p>Abre o pedido, lê as notas e verifica as mesas. Aprova ou recusa. Se precisares de esclarecimentos, liga ao cliente antes de decidir.</p>
         <button className="staff-outline" onClick={()=>navigate('contact')}>Por contactar · {taskCounts.contact}</button>
         <p>Avisa o cliente por telefone ou email. Escolhe Registar contacto, confirma o nome e guarda. Não assumas que o cliente recebeu um email automático.</p>
         <strong>Durante o serviço</strong>
+        <p>Abre a reserva do dia e regista a chegada. Quando o grupo se sentar, escolhe Sentar grupo. No fim, usa Concluir e libertar. Só regista uma falta após a hora prevista e depois de confirmares com a equipa.</p>
         <p>Para pedidos por telefone, usa Nova reserva. Ao guardar, a mesa fica confirmada. Na Agenda por mesa, consulta as ocupações do dia. Para juntar mesas, abre a Planta da sala, seleciona o grupo, escolhe as mesas e guarda.</p>
         <strong>Ao terminar</strong>
         <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade.</p>
       </div>
     </StaffDialog>}
-    {(dialog==='new'||typeof dialog==='object') && <BookingSheet actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}
+    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}
       close={()=>setDialog(undefined)} openFloor={openFloor} saved={saved}/>}
   </main>;
 }

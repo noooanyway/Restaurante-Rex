@@ -8,6 +8,7 @@ import { issueManagerSession, sessionLimits } from './admin-auth.mjs';
 const encode = text => new TextEncoder().encode(text);
 const digest = async token => base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', encode(token))));
 const managerActions = new Set([
+  'POST /admin/service', 'POST /admin/search', 'GET /admin/alerts',
   'GET /admin', 'GET /admin/availability', 'GET /admin/history', 'GET /admin/blocks',
   'GET /admin/table-agenda', 'GET /admin/floor', 'POST /admin/manual', 'POST /admin/contacted',
   'POST /admin/blocks', 'POST /admin/unblock', 'POST /admin/position', 'PATCH /admin/edit',

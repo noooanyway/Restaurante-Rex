@@ -1,10 +1,11 @@
 import {useState} from 'react';
-import {message, states, timeZone, type Call} from './staff';
+import {message, statusLabels, timeZone, type Call} from './staff';
 
 type Event = {action: string; actor: string | null; created_at: number};
 
 function actionLabel(action: string) {
-  return action.replace(/\b(approved|rejected|cancelled|pending|expired)\b/g, key => states[key as keyof typeof states]);
+  return action.replace(/\b(approved|rejected|cancelled|pending|expired|arrived|seated|completed|no_show)\b/g,
+    key => statusLabels[key as keyof typeof statusLabels]);
 }
 
 export default function ReservationHistory({id,call}: {id: string; call: Call}) {
@@ -22,7 +23,8 @@ export default function ReservationHistory({id,call}: {id: string; call: Call}) 
     {error ? <p role="alert">{error}</p> : !events ? <p>A carregar…</p> : !events.length ? <p>Sem alterações registadas.</p> :
       <ol>{events.map((event,i) => <li key={i}>
         <small>{new Date(event.created_at*1000).toLocaleString('pt-PT', {timeZone, dateStyle:'short', timeStyle:'short'})}</small>
-        {actionLabel(event.action)}{event.actor && ' · ' + event.actor}
+        <span>{actionLabel(event.action)}</span>
+        {event.actor && <strong>{event.actor}</strong>}
       </li>)}</ol>}
   </details>;
 }

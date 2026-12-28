@@ -1,21 +1,26 @@
 'use client';
 
 import {useEffect, useState} from 'react';
+import {defaultHours, isClosedDay, type ServiceHours} from '@/data/serviceHours';
 type Block = {id: string; start: string; end: string; reason: string};
 type Props = {
   call: (path: string, method?: string, data?: object) => Promise<unknown>;
-  onChanged: () => Promise<void>; serviceDate: string; version: number;
+  onChanged: () => Promise<void>; serviceDate: string; version: number; settings?:ServiceHours;
 };
 
-export default function ScheduleBlocks({call, onChanged, serviceDate: date, version}: Props) {
+export default function ScheduleBlocks({call, onChanged, serviceDate: date, version, settings=defaultHours}: Props) {
   const [blocks, setBlocks] = useState<Block[]>();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [start, setStart] = useState('12:00');
-  const [end, setEnd] = useState('15:00');
-  const day = new Date(date + 'T12:00:00Z').toLocaleDateString('pt-PT');
-  useEffect(() => {setNote('');}, [date]);
+  const [start, setStart] = useState(settings.lunchStart);
+  const [end, setEnd] = useState(settings.lunchEnd);
+  const day = new Date(date + 'T12:00:00Z').toLocaleDateString('pt-PT',{timeZone:'UTC'});
+  useEffect(() => {
+    setNote('');
+    setStart(settings.lunchStart);
+    setEnd(settings.lunchEnd);
+  }, [date,settings.version,settings.lunchStart,settings.lunchEnd]);
   useEffect(() => {
     let live = true;
     setBlocks(undefined);
@@ -39,6 +44,7 @@ export default function ScheduleBlocks({call, onChanged, serviceDate: date, vers
   return <section className="staff-blocks">
     <h2>Bloqueios de horários</h2>
     <p>Os bloqueios impedem novos pedidos. Se já houver reservas neste período, é preciso reagendá-las primeiro.</p>
+    {isClosedDay(date,settings) && <p className="staff-notice">A Furna já encerra neste dia pelo horário semanal.</p>}
     <form className="staff-form" key={date} onSubmit={e => {
       e.preventDefault();
       const reason = new FormData(e.currentTarget).get('reason');
@@ -46,14 +52,14 @@ export default function ScheduleBlocks({call, onChanged, serviceDate: date, vers
         void change(() => call('/admin/blocks','POST',{date,start,end,reason}));
     }}>
       <div className="staff-actions staff-wide">
-        {[['Almoço', '12:00', '15:00'], ['Jantar', '19:00', '22:00'], ['Dia inteiro', '00:00', '23:59']].map(([label, from, to]) =>
+        {[['Almoço', settings.lunchStart, settings.lunchEnd], ['Jantar', settings.dinnerStart, settings.dinnerEnd], ['Dia inteiro', '00:00', '23:59']].map(([label, from, to]) =>
           <button className="staff-outline" type="button" key={label} aria-pressed={start === from && end === to}
             onClick={() => {setStart(from); setEnd(to);}}>{label}</button>)}
       </div>
       <label>Desde<input type="time" value={start} onChange={e => setStart(e.target.value)} required /></label>
       <label>Até<input type="time" value={end} onChange={e => setEnd(e.target.value)} required /></label>
       <label>Motivo (opcional)<input name="reason" maxLength={200} /></label>
-      <button disabled={busy || !blocks || start >= end}>Bloquear período</button>
+      <button disabled={busy || !blocks || start >= end || isClosedDay(date,settings)}>Bloquear período</button>
       {start >= end && <p className="staff-wide">A hora de fim tem de ser posterior à hora de início.</p>}
     </form>
     <p role="status">{note}</p>
