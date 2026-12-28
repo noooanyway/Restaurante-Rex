@@ -1,11 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Icon, Pico } from './Icons';
+import Image from 'next/image';
+import { Icon } from './Icons';
 import Telephone from './Telephone';
 
 export function Brand({ href }: { href: string }) {
-  return <a className="word-logo" href={href} aria-label="Furna — Início"><Pico/>Furna</a>;
+  return <a className="word-logo" href={href} aria-label="Furna — Início">
+    <Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100} priority/>
+  </a>;
 }
 
 export default function VisitorNav({ booking = false }: { booking?: boolean }) {

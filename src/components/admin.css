@@ -34,8 +34,8 @@
 .admin-page label.staff-check {flex-direction:row; align-items:center; min-height:44px; gap:10px}
 .admin-page input[type=checkbox]:not([type=radio]) {width:21px; height:21px; min-height:0; accent-color:var(--ink)}
 .staff-actions,.staff-head,.staff-page-title,.staff-add,.sheet-footer,.day-pending { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
-.staff-brand { display:inline-flex; align-items:center; gap:12px; font:600 2.75rem/1 var(--font-editorial),serif; letter-spacing:-.045em }
-.staff-brand svg { width:52px }
+.staff-brand { display:inline-flex; align-items:center; width:4.7rem; height:4.7rem; flex:none }
+.staff-brand img { display:block; width:100%; height:100%; object-fit:contain; border-radius:2px }
 .staff-eyebrow { color:var(--muted); font-weight:650; font-size:.79rem; text-transform:uppercase; letter-spacing:.12em }
 .staff-success,.admin-alert,.staff-notice { padding:14px 18px; border-radius:10px; margin:16px 0; color:#135c4a; background:#e2f3e9; line-height:1.5 }
 .admin-alert { background:#ffede4; color:#832e1a }
@@ -225,7 +225,7 @@ body:has(.staff-dialog[open]) { overflow:hidden }
  .login-card { grid-template-columns:minmax(0,1fr); max-width:460px }
  .login-art { gap:0; padding:22px 26px; flex-direction:row; justify-content:space-between }
  .login-art .island,.login-art p { display:none }
- .login-art .staff-brand { font-size:2.35rem }
+ .login-art .staff-brand { width:4rem; height:4rem }
  .staff-login { padding:16px }
  .staff-work { padding:8px 16px 48px }
  .staff-head { padding:10px 16px }

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon, Pico } from './Icons';
+import Image from 'next/image';
+import { Icon } from './Icons';
 import { Island } from './Engravings';
 import StaffIcon from './StaffIcon';
 import StaffDialog from './StaffDialog';
@@ -164,7 +165,7 @@ export default function Admin() {
   return <main className="admin-page staff-login">
     <section className="login-card">
       <div className="login-art">
-        <a className="staff-brand" href="../"><Pico/>Furna</a>
+        <a className="staff-brand" href="../"><Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100}/></a>
         <Island/>
         <p>Santo António · Pico, Açores</p>
       </div>
@@ -368,7 +369,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   const title = view === 'service' && date===today() ? 'Serviço de hoje' : views[view];
   return <main className="admin-page staff">
     <aside className="staff-sidebar">
-      <a className="staff-brand" href="../" aria-label="Furna, voltar ao site"><Pico/>Furna</a>
+      <a className="staff-brand" href="../" aria-label="Furna, voltar ao site"><Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100}/></a>
       {menu}
     </aside>
     <div className="staff-main">

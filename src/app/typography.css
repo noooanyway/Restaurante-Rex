@@ -4,8 +4,8 @@
 .furna-btn:hover { background:#ebdfca }
 .furna-btn.outlined { color:var(--cream); border-color:#fff9eeb0; background:#21180f24 }
 .furna-btn.outlined:hover { color:#26241e; background:var(--cream) }
-.word-logo { display:inline-flex; align-items:center; gap:.7rem; width:fit-content; font:600 2.65rem/1 var(--font-editorial),Georgia,serif; letter-spacing:-.05em }
-.word-logo svg { width:3.55rem; height:auto }
+.word-logo { display:inline-flex; align-items:center; justify-content:center; width:5.25rem; height:5.25rem; flex:none }
+.word-logo img { display:block; width:100%; height:100%; object-fit:contain; border-radius:2px }
 .visitor-head { position:absolute; inset:0 0 auto; z-index:5; color:var(--cream); border-bottom:1px solid #fffaea40 }
 .visitor-head .furna-width { height:5.8rem; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:1rem }
 .visitor-head nav { display:flex; gap:clamp(1.6rem,3vw,3.6rem); align-items:center; font-weight:500 }
@@ -60,26 +60,35 @@ a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text
 .food-menu { max-width:72rem }
 .food-menu h2,.print-only { text-align:center }
 .print-only { display:none }
-.sardine { width:7rem; color:var(--accent); margin:0 auto .45rem }
+.menu-masthead { display:grid; grid-template-columns:clamp(6rem,10vw,8rem) minmax(0,1fr) auto; align-items:center; gap:clamp(1rem,3vw,2.4rem); padding-bottom:1.7rem; border-bottom:1px solid var(--line) }
+.menu-masthead>img { width:100%; height:auto; border-radius:2px }
+.menu-masthead h2 { text-align:left; font-size:clamp(2.6rem,4.2vw,4rem); line-height:1; margin:.1rem 0 .55rem; letter-spacing:-.045em }
+.menu-kicker { text-transform:uppercase; font-size:.72rem; letter-spacing:.16em; font-weight:650; color:var(--accent); margin-bottom:.55rem }
+.menu-intro { color:color-mix(in srgb,var(--ink) 76%,transparent); font-size:1.02rem }
+.menu-count { border-left:1px solid var(--line); padding-left:1.2rem; color:var(--accent); text-transform:uppercase; font-size:.7rem; line-height:1.65; letter-spacing:.13em; text-align:right; font-weight:650 }
+.menu-print-line { font-size:10pt; color:#52615a; margin-bottom:1.2rem }
 .categories { border-block:1px solid var(--line); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.35rem clamp(.4rem,1.7vw,2rem); margin-block:2.1rem 3rem; padding:.65rem 0 }
 .categories button { padding:.55rem .8rem; min-height:2.75rem; position:relative; font-weight:500 }
 .categories button::after { position:absolute; content:''; inset:auto .8rem .25rem; height:2px; background:currentColor; transform:scaleX(0); transition:transform .2s }
 .categories button:hover::after,.categories button[aria-pressed=true]::after { transform:scaleX(1) }
 .categories button[aria-pressed=true] { color:var(--accent); font-weight:700 }
-.courses { columns:2; column-gap:10%; column-rule:1px solid var(--line) }
-.single-course { max-width:44rem; margin:auto }
+.courses { columns:2; column-gap:10%; column-rule:1px solid var(--line); counter-reset:menu-category }
+.single-course { max-width:44rem; margin:auto; counter-reset:menu-category }
 .food-menu section { break-inside:avoid; padding-bottom:2.2rem }
 @media screen { .food-menu .filtered-out { display:none } }
 .food-menu section:nth-child(3n),.single-course section { padding-bottom:0 }
-.food-menu h3 { font-size:2.6rem; font-style:italic; letter-spacing:-.035em; margin-bottom:.25rem; color:var(--accent) }
+.food-menu h3 { display:flex; align-items:baseline; gap:.65rem; font-size:2.6rem; font-style:italic; letter-spacing:-.035em; margin-bottom:.25rem; color:var(--accent) }
+.food-menu h3::before { counter-increment:menu-category; content:'0' counter(menu-category); font:650 .7rem/1 var(--font-text),sans-serif; letter-spacing:.1em; font-style:normal; opacity:.72 }
 .food-menu li { padding:.92rem 0 }
 .food-menu li+li { border-top:1px solid var(--line) }
 .food-menu li div { display:flex; align-items:baseline; justify-content:space-between; gap:.8rem }
 .food-menu h4, .food-menu strong { font-weight:600; font-size:1.1rem }
 .food-menu li p { margin-top:.18rem; color:color-mix(in srgb,var(--ink) 80%,transparent) }
-.menu-notes { margin-top:2.8rem; border-top:1px solid var(--line); padding-top:1.6rem; display:flex; align-items:center; gap:1rem; justify-content:space-between; font-size:.96rem }
-.menu-notes button { display:flex; gap:.5rem; align-items:center; white-space:nowrap; min-height:44px; font-weight:600 }
-.menu-notes button:hover { text-decoration:underline; text-underline-offset:4px }
+.menu-notes { margin-top:2.8rem; border-top:1px solid var(--line); padding-top:1.6rem; display:flex; align-items:center; gap:1.2rem; justify-content:space-between; font-size:.96rem }
+.menu-actions { display:flex; align-items:center; gap:1.3rem; flex:none }
+.menu-actions a,.menu-actions button { display:inline-flex; gap:.5rem; align-items:center; white-space:nowrap; min-height:44px; font-weight:600 }
+.menu-actions a { padding-inline:.9rem; border:1px solid var(--line); border-radius:2px }
+.menu-actions :is(a,button):hover { text-decoration:underline; text-underline-offset:4px }
 .table-invite { background:var(--ink); color:var(--paper); padding-block:clamp(3.5rem,6vw,6rem) }
 .table-invite .furna-width { max-width:76rem; display:grid; grid-template-columns:.96fr 1.04fr; align-items:center; gap:8% }
 .table-invite .island { width:100%; max-width:37rem; height:auto; margin:auto; opacity:.94 }
@@ -128,8 +137,7 @@ body:has(.lightbox[open]) { overflow:hidden }
   .furna-width { width:90% }
   .visitor-head nav { gap:1.4rem }
   .visitor-head .furna-width { height:5.2rem }
-  .word-logo { font-size:2.25rem; gap:.4rem }
-  .word-logo svg { width:2.85rem }
+  .word-logo { width:4.7rem; height:4.7rem }
   .visit-strip a { font-size:.92rem; gap:.6rem; padding-inline:.65rem }
   .visit-strip .furna-width { width:96% }
   .table-invite .furna-width { gap:5% }
@@ -141,7 +149,7 @@ body:has(.lightbox[open]) { overflow:hidden }
   .furna-hero::before { background:linear-gradient(#140e09b5,transparent 35%,transparent 64%,#100905a3),linear-gradient(90deg,#100c09b5,#100c0966 45%,transparent 85%) }
 }
 @media(max-width:820px) {
-  .visitor-head .furna-width { grid-template-columns:1fr auto auto; gap:1rem; height:4.8rem }
+  .visitor-head .furna-width { display:flex; justify-content:space-between; gap:.75rem; height:4.8rem }
   .visitor-head nav { display:none }
   .visitor-head.is-open { background:var(--paper); color:var(--ink) }
   .visitor-head.is-open nav { position:absolute; z-index:2; top:100%; left:0; right:0; display:grid; gap:0; padding:0 5% 1.2rem; background:var(--paper); box-shadow:0 12px 12px #0001 }
@@ -163,8 +171,7 @@ body:has(.lightbox[open]) { overflow:hidden }
 @media(max-width:700px) {
   .visitor-head .furna-width { height:4.5rem; gap:.6rem }
   .visitor-head .furna-btn { font-size:.88rem; min-height:2.75rem; padding:.65rem .85rem; gap:.45rem }
-  .word-logo { font-size:2.05rem }
-  .word-logo svg { width:2.55rem }
+  .word-logo { width:4.25rem; height:4.25rem }
   .phone-header .phone-cost { font-size:.78rem; max-width:17ch; line-height:1.15; text-wrap:balance }
   .phone-header .phone-number { font-size:.93rem }
   .veil-content { min-height:clamp(33rem,68svh,40rem); padding-top:4.5rem }
@@ -187,15 +194,20 @@ body:has(.lightbox[open]) { overflow:hidden }
   .visit-strip svg { width:1.45rem }
   .visit-strip a+a { border:0; border-top:1px solid var(--line) }
   .visit-strip strong { margin:0; font-size:.76rem }
-  .food-menu h2 { font-size:2.9rem }
-  .sardine { width:5.4rem }
+  .menu-masthead { grid-template-columns:4.5rem minmax(0,1fr); gap:.8rem; padding-bottom:1.2rem }
+  .menu-masthead h2 { font-size:2.4rem }
+  .menu-kicker { font-size:.64rem; letter-spacing:.12em }
+  .menu-intro { font-size:.94rem; line-height:1.45 }
+  .menu-count { display:none }
   .categories { column-gap:.35rem; row-gap:.1rem; margin:1.35rem 0 1.8rem }
   .categories button { padding:.5rem .5rem; font-size:.96rem }
   .categories button::after { inset-inline:.5rem }
   .courses { columns:1 }
   .courses section:nth-child(n) { padding-bottom:1.4rem }
   .food-menu h3 { font-size:2.25rem }
-  .menu-notes { margin-top:.6rem }
+  .menu-notes { margin-top:.8rem; gap:.7rem }
+  .menu-actions { width:100%; gap:.6rem; flex-wrap:wrap }
+  .menu-actions a,.menu-actions button { font-size:.91rem }
   .table-invite { padding-block:3rem }
   .table-invite .island { max-width:16rem }
   .gallery-head { margin-bottom:1.5rem }
@@ -209,7 +221,8 @@ body:has(.lightbox[open]) { overflow:hidden }
   .furna-footer { padding:2.5rem 0 1rem }
 }
 @media(max-width:380px) {
-  .word-logo svg,.intro-actions svg { display:none }
+  .word-logo { width:3.75rem; height:3.75rem }
+  .intro-actions svg { display:none }
   .intro-actions a { padding-inline:.9rem }
   .slide-lines button { width:1.1rem }
   .slide-title { font-size:1.12rem }
@@ -218,8 +231,15 @@ body:has(.lightbox[open]) { overflow:hidden }
 }
 @media print {
   @page { margin:12mm }
-  .visitor-head,.furna-hero,.categories,.table-invite,.show-gallery,.furna-footer,.visit-strip,.menu-notes button { display:none }
-  .food-menu { padding:0; width:100%; font-size:10pt }
+  .visitor-head,.furna-hero,.categories,.table-invite,.show-gallery,.furna-footer,.visit-strip,.menu-actions { display:none }
+  .food-menu { padding:0; width:100%; max-width:none; font-size:10pt; color:#282c29 }
+  .menu-masthead { display:block; text-align:center; border:0; padding:0 0 5mm }
+  .menu-masthead>img { display:block; width:29mm; height:29mm; margin:0 auto 2mm }
+  .menu-masthead>div { text-align:center }
+  .menu-masthead h2 { text-align:center; font-size:27pt; margin:0 0 1mm }
+  .menu-kicker { margin:0 0 1mm; font-size:8pt }
+  .menu-intro,.menu-count { display:none }
+  .menu-print-line { display:block; margin:0 0 5mm; text-align:center }
   .print-only { display:block }
   .food-menu .single-course,.food-menu .courses { max-width:none; columns:2; column-gap:8% }
   .food-menu .courses section:nth-child(n),.food-menu .single-course section { padding-bottom:1rem }
@@ -227,5 +247,5 @@ body:has(.lightbox[open]) { overflow:hidden }
   .food-menu h4,.food-menu strong { font-size:11pt }
   .food-menu h2 { font-size:28pt; margin-bottom:1rem }
   .food-menu h3 { font-size:20pt }
-  .menu-notes { margin-top:1rem; font-size:10pt; padding-top:1rem }
+  .menu-notes { margin-top:1rem; font-size:10pt; padding-top:1rem; display:block }
 }

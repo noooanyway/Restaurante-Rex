@@ -1,0 +1,52 @@
+[
+  {
+    "category": "Couvert",
+    "dishes": [
+      {"name": "Coscorão", "ingredients": "Queijo de São Jorge · Algas", "price": "5 €"},
+      {"name": "Prato de queijo", "ingredients": "", "price": "4 €"},
+      {"name": "Cesta de pão", "ingredients": "Noisette · Doce", "price": "3,50 €"}
+    ]
+  },
+  {
+    "category": "Entradas",
+    "dishes": [
+      {"name": "Flatbread", "ingredients": "Peixe curado · Abóbora · Aioli", "price": "10 €"},
+      {"name": "Hambúrguer de picanha", "ingredients": "Alho fermentado · Pickles", "price": "7 €"},
+      {"name": "Morcela", "ingredients": "Laranja fermentada · Chocolate negro", "price": "10 €"},
+      {"name": "Cachorro de lula", "ingredients": "Tzatziki · Pimenta da terra", "price": "12 €"},
+      {"name": "Tataki de vaca", "ingredients": "Ponzu · Miso · Ervilha", "price": "13 €"}
+    ]
+  },
+  {
+    "category": "Vegetariano",
+    "dishes": [
+      {"name": "Gnocchi de abóbora", "ingredients": "Cebola fermentada · Amêndoa", "price": "14 €"},
+      {"name": "Couve-flor", "ingredients": "Couve assada · Cebola caramelizada", "price": "13 €"}
+    ]
+  },
+  {
+    "category": "Peixe",
+    "dishes": [
+      {"name": "Peixe do dia", "ingredients": "Arroz do mar · Salada verde", "price": "35 €"},
+      {"name": "Lula dos Açores", "ingredients": "Balchão · Milho tostado", "price": "22 €"},
+      {"name": "Peixe do dia", "ingredients": "Couve-flor · Sésamo e ervas", "price": "Sob consulta"}
+    ]
+  },
+  {
+    "category": "Carne",
+    "dishes": [
+      {"name": "Arroz de forno", "ingredients": "Ossobuco · Salada verde", "price": "28 €"},
+      {"name": "Picanha", "ingredients": "", "price": "53 €/kg"},
+      {"name": "T-bone", "ingredients": "", "price": "45 €/kg"},
+      {"name": "Presa de porco preto", "ingredients": "Abóbora · Cacau e sementes", "price": "25 €"}
+    ]
+  },
+  {
+    "category": "Sobremesas",
+    "dishes": [
+      {"name": "Paris-Brest", "ingredients": "Creme de queijo de São Jorge · Praliné de noz", "price": "8 €"},
+      {"name": "Bola de Berlim", "ingredients": "", "price": "6 €"},
+      {"name": "Mousse de chocolate", "ingredients": "Azeite · Algas", "price": "5 €"}
+    ]
+  }
+]

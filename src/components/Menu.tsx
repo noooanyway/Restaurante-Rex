@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { menu } from '@/data/restaurant';
 import Telephone from './Telephone';
-import { Sardine } from './Engravings';
 import { Icon } from './Icons';
 
 const categories = ['Tudo', ...menu.map(section => section.category)];
@@ -27,9 +27,16 @@ export default function Menu() {
     window.history.replaceState(window.history.state, '', fragment(category));
   }
   return <section id="ementa" className="food-menu furna-width" aria-labelledby="menu-title">
-    <Sardine/>
-    <p className="print-only">Furna · Restaurante e Esplanada · Santo António, Pico</p>
-    <h2 id="menu-title">A nossa ementa</h2>
+    <header className="menu-masthead">
+      <Image src="/Restaurante-Rex/images/furna.png" alt="" width={120} height={120}/>
+      <div>
+        <p className="menu-kicker">Santo António · Ilha do Pico</p>
+        <h2 id="menu-title">A ementa</h2>
+        <p className="menu-intro">Cozinha portuguesa, com sabores da ilha e do Atlântico.</p>
+      </div>
+      <span className="menu-count">{menu.reduce((count, section) => count + section.dishes.length, 0)} propostas<br/>para a mesa</span>
+    </header>
+    <p className="print-only menu-print-line">Furna · Restaurante e Esplanada · Santo António, Pico</p>
     <div className="categories" role="group" aria-label="Filtrar ementa">
       {categories.map(category => <button key={category}
         aria-pressed={active === category} onClick={() => choose(category)}>{category}</button>)}
@@ -46,8 +53,11 @@ export default function Menu() {
       </section>)}
     </div>
     <div className="menu-notes">
-      <p className="menu-disclaimer">Para informações sobre alergénios ou preços sob consulta, ligue <Telephone/>.</p>
-      <button type="button" onClick={() => window.print()}><Icon name="print" size={18}/>Imprimir ementa</button>
+      <p className="menu-disclaimer">Para informações sobre alergénios ou preços sob consulta, fale com a equipa ou ligue <Telephone/>.</p>
+      <div className="menu-actions">
+        <a href="/Restaurante-Rex/ementa-furna.pdf" download><Icon name="download" size={18}/>Descarregar PDF</a>
+        <button type="button" onClick={() => window.print()}><Icon name="print" size={18}/>Imprimir ementa</button>
+      </div>
     </div>
   </section>;
 }
