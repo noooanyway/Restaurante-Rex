@@ -7,7 +7,16 @@
 .word-logo { display:flex; align-items:center; width:clamp(10rem,14vw,12.5rem); min-height:44px }
 .word-logo img { display:block; width:100%; height:auto }
 .visitor-head { position:absolute; inset:0 0 auto; z-index:5; color:var(--cream); border-bottom:1px solid #fffaea40 }
-.visitor-head .furna-width { height:5.8rem; display:grid; grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr); align-items:center; gap:1rem }
+.visitor-head .furna-width { height:5.8rem; display:flex; align-items:center; gap:clamp(1rem,2vw,2.25rem) }
+.visitor-head .word-logo { flex:none }
+.visitor-head nav { margin-inline:auto; white-space:nowrap }
+.site-languages { display:flex; align-items:center; flex:none; font-size:.88rem; font-weight:500; text-shadow:0 1px 5px #0005 }
+.site-languages span { opacity:.65; font-size:.8rem }
+.site-languages button { width:42px; min-height:44px; letter-spacing:.04em; position:relative }
+.site-languages button[aria-pressed=true] { font-weight:750 }
+.site-languages button::after { content:''; position:absolute; inset:auto 24% .42rem; height:2px; background:#e2bf84; transform:scaleX(0); transition:transform .2s }
+.site-languages button[aria-pressed=true]::after,.site-languages button:hover::after { transform:none }
+.visitor-head .compact-label { display:none }
 .visitor-head nav { display:flex; gap:clamp(1.6rem,3vw,3.6rem); align-items:center; font-weight:500 }
 .visitor-head nav a { padding-block:.75rem; position:relative; text-shadow:0 1px 5px #0005 }
 .visitor-head nav a::after { position:absolute; bottom:.4rem; left:0; right:0; height:1px; background:currentColor; content:''; transform:scaleX(0); transition:transform .2s }
@@ -103,6 +112,13 @@ body:has(.lightbox[open]) { overflow:hidden }
 .palette-options button span { width:26px; height:26px; display:grid; place-items:center; color:white; background:var(--accent); border:1px solid #ffffffb0; border-radius:50% }
 .palette-options button[aria-pressed=true] span { outline:1px solid white; outline-offset:3px }
 
+@media(max-width:1190px) {
+  .visitor-head .furna-width { gap:1rem }
+  .visitor-head nav { gap:1.5rem }
+  .phone-header svg { display:none }
+  .phone-header { text-align:right }
+  .phone-header .phone-cost { max-width:18ch; text-wrap:balance }
+}
 @media(max-width:1050px) {
   .furna-width { width:90% }
   .visitor-head nav { gap:1.4rem }
@@ -111,13 +127,11 @@ body:has(.lightbox[open]) { overflow:hidden }
   .visit-strip a { font-size:.92rem; gap:.6rem; padding-inline:.65rem }
   .visit-strip .furna-width { width:96% }
   .table-invite .furna-width { gap:5% }
-  .phone-header svg { display:none }
-  .phone-header { text-align:right }
-  .phone-header .phone-cost { max-width:18ch; text-wrap:balance }
   .footer-info { display:grid; grid-template-columns:repeat(2,1fr) }
   .furna-hero::before { background:linear-gradient(#140e09dc,transparent 35%,transparent 64%,#100905a3),linear-gradient(90deg,#100c09b5,#100c0966 45%,transparent 85%) }
 }
-@media(max-width:920px) {
+@media(max-width:965px) {
+  .site-languages { margin-left:auto }
   .visitor-head .furna-width { display:flex; justify-content:space-between; gap:.75rem; height:4.8rem }
   .visitor-head nav { display:none }
   .visitor-head.is-open { background:var(--ink) }
@@ -173,7 +187,18 @@ body:has(.lightbox[open]) { overflow:hidden }
   .footer-base { flex-direction:column; align-items:start }
   .furna-footer { padding:2.5rem 0 1rem }
 }
+@media(max-width:540px) {
+  .site-languages button { width:36px }
+  .visitor-head .furna-btn :is(svg,span:first-of-type) { display:none }
+  .visitor-head .compact-label { display:inline }
+  .visitor-head.solid .furna-width { height:auto; flex-wrap:wrap; padding-top:.7rem; row-gap:.55rem }
+  .visitor-head.solid .phone-header { order:1; flex-basis:100%; min-height:44px; justify-content:center; border-top:1px solid #fffaea40; text-align:center; padding:.45rem 0 }
+  .phone-header > span { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.2rem .6rem }
+  .phone-header .phone-cost { max-width:none; margin:0 }
+}
 @media(max-width:380px) {
+  .visitor-head .furna-width { column-gap:.25rem }
+  .site-languages button { width:33px }
   .intro-actions svg,.visitor-head .furna-btn svg { display:none }
   .visitor-head .furna-btn { padding-inline:.65rem }
   .visitor-head .word-logo { width:7rem }

@@ -47,6 +47,7 @@
 }
 
 .kicker {
+  text-wrap: balance;
   font-size: .875rem;
   font-weight: 600;
   letter-spacing: .105em;
@@ -338,7 +339,7 @@
   .days { gap: .2rem; }
   .days button { padding: .5rem 0; }
   .days strong { font-size: 1.3rem; }
-  .days span { font-size: .8125rem; }
+  .days span { font-size: clamp(.74rem, 3.55vw, .8125rem); }
   .times { gap: .4rem; }
   .times button { padding: .55rem 0; }
   .dateHead { gap: .6rem; }

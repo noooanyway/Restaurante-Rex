@@ -24,7 +24,7 @@ try {
   for (const language of ['pt-PT','en']) {
     if (language === 'en') {
       await page.emulateMedia({media:'screen'});
-      await menu.getByRole('button', {name:'English'}).click();
+      await page.getByRole('button', {name:'English'}).click();
       await page.locator('#ementa[lang="en"]').waitFor();
     }
     const filename = basename(await menu.locator('a[download]').getAttribute('href'));

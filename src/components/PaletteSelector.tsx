@@ -2,12 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { Icon } from './Icons';
+import { useLanguage } from './Language';
 
 const palettes = [
-  ['atlantico', 'Atlântico'], ['mineral', 'Mineral'], ['olival', 'Olival'], ['barro', 'Barro'],
+  ['atlantico', 'Atlântico', 'Atlantic'], ['mineral', 'Mineral', 'Mineral'],
+  ['olival', 'Olival', 'Olive grove'], ['barro', 'Barro', 'Clay'],
 ];
 
 export default function PaletteSelector() {
+  const { english } = useLanguage();
+  const label = english ? 'Colour palette' : 'Paleta de cores';
   const [selected, setSelected] = useState('atlantico');
 
   function apply(value: string) {
@@ -22,9 +26,9 @@ export default function PaletteSelector() {
     } catch { /* The page is still usable with storage disabled. */ }
   }, []);
 
-  return <div className="palette-options" role="group" aria-label="Paleta de cores">
-    <span>Paleta de cores</span>
-    {palettes.map(([id, name]) => <button data-palette={id} key={id} title={name} aria-label={name}
+  return <div className="palette-options" role="group" aria-label={label}>
+    <span>{label}</span>
+    {palettes.map(([id, pt, en]) => <button data-palette={id} key={id} title={english ? en : pt} aria-label={english ? en : pt}
       aria-pressed={id === selected} onClick={() => {
         apply(id);
         try { localStorage.setItem('furna-palette', id); } catch { /* Session only. */ }

@@ -10,8 +10,6 @@ const editorial = Cormorant_Garamond({
 const text = DM_Sans({ subsets: ['latin'], variable: '--font-text', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'Furna — Restaurante e Esplanada', template: '%s · Furna' },
-  description: 'Restaurante e esplanada em Santo António, na ilha do Pico. Consulte a ementa, veja os horários e peça uma reserva na sala.',
   robots: { index: false, follow: false },
 };
 

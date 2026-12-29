@@ -10,14 +10,9 @@
 .menu-heading { grid-column:2; grid-row:1; text-align:center }
 .menu-heading .sardine { width:6.25rem; margin:0 auto .65rem; color:var(--accent) }
 .menu-masthead h2 { font-size:clamp(3.2rem,5.25vw,4.6rem); letter-spacing:-.042em }
-.menu-actions,.menu-languages { display:flex; align-items:center; font-size:.94rem; font-weight:550; gap:1.4rem }
-.menu-actions { justify-self:end }
-.menu-languages { justify-self:start; gap:.1rem; letter-spacing:.08em }
-.menu-actions :is(a,button),.menu-languages button { display:flex; align-items:center; justify-content:center; min-height:44px; gap:.5rem }
-.menu-languages button { min-width:44px }
-.menu-languages span { color:var(--gold); font-weight:400 }
-.menu-languages button[aria-pressed=true] { font-weight:750; text-decoration:underline; text-underline-offset:6px; text-decoration-color:var(--gold); text-decoration-thickness:2px }
-.menu-actions :is(a,button):hover,.menu-languages button:hover { color:var(--accent); text-decoration:underline; text-underline-offset:6px }
+.menu-actions { display:flex; align-items:center; font-size:.94rem; font-weight:550; gap:1.4rem; grid-column:3; justify-self:end }
+.menu-actions :is(a,button) { display:flex; align-items:center; justify-content:center; min-height:44px; gap:.5rem }
+.menu-actions :is(a,button):hover { color:var(--accent); text-decoration:underline; text-underline-offset:6px }
 .categories { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:0 clamp(1.25rem,3vw,3rem); margin:1.8rem 0 2.8rem; border-block:1px solid var(--line) }
 .categories button { min-height:3.75rem; padding-inline:.25rem; position:relative; font-weight:500; color:var(--secondary) }
 .categories button::after { content:''; position:absolute; inset:auto 0 -1px; height:2px; background:var(--gold); transform:scaleX(0); transition:transform .2s }
@@ -51,7 +46,6 @@
 @media screen and (max-width:920px) {
   .menu-actions { gap:1rem }
   .menu-actions button { min-width:44px }
-  .menu-actions button span { display:none }
   .categories { gap:0 .9rem; margin-bottom:2.2rem }
   .courses { column-gap:7% }
   .food-menu h4 { font-size:1.08rem }
@@ -62,9 +56,7 @@
   .menu-masthead { grid-template-columns:1fr 1fr; gap:.35rem }
   .menu-heading { grid-column:1/-1 }
   .menu-heading .sardine { width:5.25rem; margin-bottom:.35rem }
-  .menu-actions { gap:.7rem }
-  .menu-languages { margin-left:-.6rem }
-  .menu-actions { margin-right:-.6rem }
+  .menu-actions { grid-column:1/-1; justify-self:center; gap:1.6rem }
   .categories { display:block; text-align:center; text-wrap:balance; margin:.2rem 0 1.8rem; padding:.25rem 0 }
   .categories button { min-height:2.8rem; font-size:.96rem; margin-inline:.26rem }
   .categories button::after { bottom:4px }

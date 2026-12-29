@@ -34,20 +34,21 @@ export function validTimes(settings:ServiceHours, date?:string) {
   }
   return result;
 }
-export function durationText(value:number) {
-  if (value%60===0) return value===60 ? '1 hora' : value/60+' horas';
+export function durationText(value:number, english=false) {
+  if (value%60===0) return value===60 ? (english ? '1 hour' : '1 hora') : value/60+(english ? ' hours' : ' horas');
   if (value<60) return value+' min';
   return Math.floor(value/60)+' h '+value%60+' min';
 }
-export function daysOpen({closedDays}:ServiceHours) {
-  if (!closedDays.length) return 'Todos os dias';
+export function daysOpen({closedDays}:ServiceHours, english=false) {
+  if (!closedDays.length) return english ? 'Every day' : 'Todos os dias';
+  const names = english ? ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] : weekdays;
   const groups:string[] = [];
   let first:number|null = null;
   for (const day of mondayFirst) {
     if (closedDays.includes(day)) continue;
     first ??= day;
     if (day===0 || closedDays.includes((day+1)%7)) {
-      groups.push(weekdays[first]+(first===day?'':' a '+weekdays[day].toLowerCase()));
+      groups.push(names[first]+(first===day ? '' : english ? ' to '+names[day] : ' a '+names[day].toLowerCase()));
       first=null;
     }
   }

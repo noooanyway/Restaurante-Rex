@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { bookingConfig } from '@/data/booking';
+import { bookingText, type BookingError } from '@/data/bookingText';
 import { addMinutes, daysOpen, defaultHours, durationText, isClosedDay, validTimes, type ServiceHours } from '@/data/serviceHours';
 import { useBookingRequestId } from './useBookingRequestId';
 import { publishHours, usePublicHours } from './usePublicHours';
+import { useLanguage } from './Language';
 import Telephone from './Telephone';
 import { Icon } from './Icons';
 import styles from './ReservationRequest.module.css';
@@ -14,19 +16,13 @@ const api = process.env.NEXT_PUBLIC_ENABLE_BOOKINGS === 'true'
   : undefined;
 
 type Slot = { time: string; tables: number; seats: number };
-type Service = 'Almoço' | 'Jantar';
+type Service = keyof typeof bookingText.pt.services;
 type Group = { adults: number; children: number; babies: number };
-const guests = { adults: 'Adultos', children: 'Crianças', babies: 'Bebés' };
-const services: Service[] = ['Almoço', 'Jantar'];
+const services: Service[] = ['lunch', 'dinner'];
 const azores = new Intl.DateTimeFormat('sv-SE', {
   timeZone: bookingConfig.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
-const longDate = new Intl.DateTimeFormat('pt-PT', {
-  timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-});
-const week = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 function dayOf(date: string) {
   return new Date(date + 'T12:00:00Z');
@@ -52,25 +48,40 @@ function firstAvailableDay(today:string, settings:ServiceHours) {
 }
 
 function serviceOf(time: string): Service {
-  return time < '16:00' ? 'Almoço' : 'Jantar';
+  return time < '16:00' ? 'lunch' : 'dinner';
+}
+
+// The Worker currently supplies Portuguese descriptions, not machine-readable codes.
+function serverError(status: number, message: unknown): BookingError {
+  switch (status) {
+    case 400: return message === 'A hora está fora do prazo para reservas online. Atualize os horários ou ligue para a Furna.' ? 'notice' : 'invalid';
+    case 403: return 'forbidden';
+    case 409: return message === 'O prazo deste pedido terminou. Contacte a Furna para confirmar a disponibilidade.' ? 'expired' : 'changed';
+    case 413: return 'tooLong';
+    case 429: return 'limit';
+    case 503: return message === 'Reservas online ainda indisponíveis.' ? 'offline' : 'unknown';
+    default: return 'unknown';
+  }
 }
 
 function Reference({ value }: { value: string }) {
-  const [status, setStatus] = useState('');
+  const { english } = useLanguage();
+  const text = english ? bookingText.en : bookingText.pt;
+  const [status, setStatus] = useState<'copied' | 'copyFailed'>();
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setStatus('Referência copiada.');
+      setStatus('copied');
     } catch {
-      setStatus('Selecione a referência e copie-a manualmente.');
+      setStatus('copyFailed');
     }
   }
   return <>
     <div className={styles.reference}>
       <code>{value}</code>
-      <button type="button" onClick={copy} aria-label="Copiar referência">Copiar</button>
+      <button type="button" onClick={copy} aria-label={text.copyLabel}>{text.copy}</button>
     </div>
-    <p role="status">{status}</p>
+    <p role="status">{status && text[status]}</p>
   </>;
 }
 
@@ -78,7 +89,7 @@ function ServiceIcon({ service }: { service: Service }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {service === 'Almoço' ? <>
+      {service === 'lunch' ? <>
         <circle cx="12" cy="12" r="4.5" />
         <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" />
       </> : <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />}
@@ -87,6 +98,9 @@ function ServiceIcon({ service }: { service: Service }) {
 }
 
 export default function ReservationRequest() {
+  const { english, href } = useLanguage();
+  const text = english ? bookingText.en : bookingText.pt;
+  const { longDate, week, months, guests } = text;
   const [today, setToday] = useState('');
   const liveHours = usePublicHours();
   const [offeredHours,setOfferedHours] = useState<ServiceHours>();
@@ -100,30 +114,30 @@ export default function ReservationRequest() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'error'>('loading');
   const [reload, setReload] = useState(0);
-  const [service, setService] = useState<Service>('Almoço');
+  const [service, setService] = useState<Service>('lunch');
   const [time, setTime] = useState('');
   const [contacts, setContacts] = useState(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<BookingError | ''>('');
   const [reference, setReference] = useState('');
   const [expires, setExpires] = useState<number>();
-  const [decision, setDecision] = useState('pending');
+  const [decision, setDecision] = useState<keyof typeof text.decisions>('pending');
   const heading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const people = group.adults + group.children + group.babies;
-  const peopleLabel = people === 1 ? '1 pessoa' : `${people} pessoas`;
+  const peopleLabel = text.people(people);
   const composition = [
-    group.adults === 1 ? '1 adulto' : `${group.adults} adultos`,
-    group.children && (group.children === 1 ? '1 criança' : `${group.children} crianças`),
-    group.babies && (group.babies === 1 ? '1 bebé' : `${group.babies} bebés`),
+    text.adults(group.adults),
+    group.children && text.children(group.children),
+    group.babies && text.babies(group.babies),
   ].filter(Boolean).join(' · ');
   const hasTime = slots.some(slot => slot.time === time && slot.seats >= people);
   const available = (period: Service) => slots.some(slot =>
     serviceOf(slot.time) === period && slot.seats >= people);
   const lastDay=today && nextDay(today,hours.maxDays);
   const canChoose = availability === 'ready' && !!date && date >= today && date<=lastDay && !closed(date);
-  const dateLabel = date ? longDate.format(dayOf(date)) : 'Escolha uma data';
+  const dateLabel = date ? longDate.format(dayOf(date)) : text.chooseDate;
   // Keep the seven-day strip in step with the calendar, including across month boundaries.
   const elapsed = today && date > today ? (dayOf(date).getTime() - dayOf(today).getTime()) / 86400000 : 0;
   const firstDay = today && nextDay(today, Math.floor(elapsed / 7) * 7);
@@ -176,7 +190,7 @@ export default function ReservationRequest() {
   }, [contacts, reference, error]);
 
   // Prefer a bookable service while preserving the visitor's choice where possible.
-  const otherService = service === 'Almoço' ? 'Jantar' : 'Almoço';
+  const otherService = service === 'lunch' ? 'dinner' : 'lunch';
   const period = !available(service) && available(otherService) ? otherService : service;
 
   function changeDay(value: string, refresh = false) {
@@ -200,7 +214,7 @@ export default function ReservationRequest() {
     setGroup({ ...group, [kind]: group[kind] + delta });
     if (time && !slots.some(slot => slot.time === time && slot.seats >= people + delta)) {
       setTime('');
-      setError(`Já não há lugares suficientes às ${time} para este grupo. Escolha outra hora ou outro dia.`);
+      setError({ time });
       return;
     }
     setError('');
@@ -218,15 +232,15 @@ export default function ReservationRequest() {
     const fields = new FormData(event.currentTarget);
     const read = (name: string) => String(fields.get(name) ?? '').trim();
     const name = read('name'), phone = read('phone'), email = read('email');
-    if (!name) return setError('Indique o seu nome.');
+    if (!name) return setError('name');
     if (!/^\+?[\d\s()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ''))) {
-      return setError('Verifique o telemóvel. Indique entre 7 e 15 algarismos, incluindo o indicativo, se aplicável.');
+      return setError('phone');
     }
-    if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email)) return setError('Verifique o endereço de email.');
+    if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email) || !event.currentTarget.checkValidity()) return setError('email');
     if (`${date} ${time}` <= azores.format(new Date())) {
       changeDay(date, true);
       setContacts(false);
-      return setError('A hora escolhida já passou. Escolha outro horário.');
+      return setError('past');
     }
     setSending(true);
     setError('');
@@ -239,22 +253,22 @@ export default function ReservationRequest() {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({...payload,requestId:requestId(payload)}),
       });
-      if (response.status === 409) {
-        changeDay(date, true);
-        setContacts(false);
-        return setError('A disponibilidade mudou. Escolha novamente o horário. Guardámos os contactos neste formulário.');
-      }
       const result = await response.json();
-      if (!response.ok && response.status < 500) {
-        return setError(result.error || 'Não foi possível enviar o pedido. Verifique os dados.');
+      if (!response.ok) {
+        const reason = serverError(response.status, result.error);
+        if (response.status === 409 || reason === 'notice') {
+          changeDay(date, true);
+          setContacts(false);
+        }
+        return setError(reason);
       }
-      if (!response.ok || !result.id) throw new Error();
+      if (!result.id) throw new Error();
       setReference(result.id);
       setExpires(result.expires_at);
       setDecision(result.status || 'pending');
       form.current?.reset();
     } catch {
-      setError('Não foi possível confirmar a receção do pedido. Pode voltar a enviar os mesmos dados nesta página. Antes de alterar o pedido, contacte a Furna.');
+      setError('unknown');
     } finally {
       window.clearTimeout(timer);
       setSending(false);
@@ -263,11 +277,11 @@ export default function ReservationRequest() {
 
   const summary = (
     <dl className={styles.summary}>
-      <div><dt>Data</dt><dd>{dateLabel}</dd></div>
-      <div><dt>Hora</dt><dd>{time ? time+' – '+addMinutes(time,hours.duration) : 'Por escolher'}</dd></div>
-      <div><dt>Grupo</dt><dd>{peopleLabel}
+      <div><dt>{text.date}</dt><dd>{dateLabel}</dd></div>
+      <div><dt>{text.time}</dt><dd>{time ? time+' – '+addMinutes(time,hours.duration) : text.noTime}</dd></div>
+      <div><dt>{text.group}</dt><dd>{peopleLabel}
         {(contacts || reference) && <small>{composition}</small>}
-        {chair && <small>Cadeira de bebé</small>}
+        {chair && <small>{text.chair}</small>}
       </dd></div>
     </dl>
   );
@@ -275,17 +289,17 @@ export default function ReservationRequest() {
   if (reference) return (
     <section id="reservas" className={styles.page}>
       <div className={styles.receipt}>
-        <p className={styles.kicker}>{decision==='pending'?'Aguarda aprovação':decision==='approved'?'Confirmada':decision==='cancelled'?'Cancelada':'Recusada'}</p>
-        <h1 tabIndex={-1} ref={heading}>Pedido recebido</h1>
+        <p className={styles.kicker}>{text.decisions[decision]}</p>
+        <h1 tabIndex={-1} ref={heading}>{text.received}</h1>
         {decision==='pending' ? <>
-          <p>A sua mesa só fica reservada depois de a equipa da Furna confirmar o pedido. Aguarde o nosso contacto.</p>
-          {!!expires && <p>Sem confirmação, o pedido expira em <strong>{new Date(expires*1000).toLocaleString('pt-PT',{timeZone:bookingConfig.timezone,dateStyle:'short',timeStyle:'short'})}</strong> (Açores). Contacte-nos se precisar de uma resposta mais cedo.</p>}
-        </> : <p>{decision==='approved'?'A Furna já confirmou este pedido.':'Este pedido foi encerrado. Contacte a equipa para escolher outra hora.'}</p>}
+          <p>{text.pending}</p>
+          {!!expires && <p>{text.expiry} <strong>{new Date(expires*1000).toLocaleString(text.locale,{timeZone:bookingConfig.timezone,dateStyle:'medium',timeStyle:'short'})}</strong> {text.earlier}</p>}
+        </> : <p>{decision==='approved' ? text.approved : text.ended}</p>}
         {summary}
-        <p>Guarde a referência para qualquer alteração ou cancelamento.</p>
+        <p>{text.keepReference}</p>
         <Reference value={reference} />
-        <p>Para falar connosco, ligue <Telephone />.</p>
-        <a className={styles.primary} href="../">Voltar à Furna</a>
+        <p>{text.call} <Telephone />.</p>
+        <a className={styles.primary} href={href('../')}>{text.home}</a>
       </div>
     </section>
   );
@@ -294,131 +308,134 @@ export default function ReservationRequest() {
     <section className={styles.page} id="reservas" aria-labelledby="booking-title">
       <div className={styles.intro}>
         <div>
-          <p className={styles.kicker}>{api && <>Passo {contacts ? 2 : 1} de 2 · </>}Sala interior{(offeredHours || liveHours) && <> · {durationText(hours.duration)}</>}</p>
-          <h1 tabIndex={-1} id="booking-title" ref={heading}>{contacts ? 'Os seus contactos' : 'Reservar mesa'}</h1>
+          <p className={styles.kicker}>{api && <>{text.step(contacts ? 2 : 1)} · </>}{text.diningRoom}{(offeredHours || liveHours) && <> · {durationText(hours.duration, english)}</>}</p>
+          <h1 tabIndex={-1} id="booking-title" ref={heading}>{contacts ? text.contacts : text.title}</h1>
         </div>
-        <p>{(offeredHours || liveHours) && <>{daysOpen(hours)} · </>}Hora dos Açores<br />
+        <p>{(offeredHours || liveHours) && <>{daysOpen(hours, english)} · </>}{text.timezone}<br />
           {(offeredHours || liveHours) && <>{hours.lunchStart}–{hours.lunchEnd} &nbsp; / &nbsp; {hours.dinnerStart}–{hours.dinnerEnd}</>}</p>
       </div>
 
-      {!api ? <p className={styles.notice}>As reservas online estão indisponíveis. Para reservar, ligue <Telephone />.</p> : <>
-        {error && <p ref={notice} className={styles.notice} role="alert" tabIndex={-1}>{error}</p>}
+      {!api ? <p className={styles.notice}>{text.offline} <Telephone />.</p> : <>
+        {error && <p id="booking-error" ref={notice} className={styles.notice} role="alert" tabIndex={-1}>
+          {typeof error === 'string' ? text.errors[error] : text.noSeats(error.time)}
+        </p>}
         <div className={styles.layout}>
           {!contacts && <div className={styles.options}>
             <div className={styles.dateHead}>
-              <h2>Dia da visita</h2>
+              <h2>{text.visitDay}</h2>
               <div className={styles.calendar}>
-                <button type="button" disabled={!today || firstDay === today} aria-label="Semana anterior"
+                <button type="button" disabled={!today || firstDay === today} aria-label={text.previousWeek}
                   onClick={() => changeWeek(-1)}><Icon name="prev" /></button>
-                <input type="date" aria-label="Data da reserva" min={today} max={lastDay} value={date}
+                <input type="date" lang={text.locale} aria-label={text.bookingDate} min={today} max={lastDay} value={date}
                   onChange={event => changeDay(event.target.value)} />
-                <button type="button" disabled={!today || nextDay(firstDay,7)>lastDay} aria-label="Semana seguinte"
+                <button type="button" disabled={!today || nextDay(firstDay,7)>lastDay} aria-label={text.nextWeek}
                   onClick={() => changeWeek(1)}><Icon name="next" /></button>
               </div>
             </div>
-            <div className={styles.days} role="group" aria-label="Escolher dia da visita">
+            <div className={styles.days} role="group" aria-label={text.chooseDay}>
               {today && Array.from({ length: 7 }, (_, index) => {
                 const value = nextDay(firstDay, index);
                 if (value.startsWith('+')) return null;
                 const day = dayOf(value), unavailable = closed(value) || value < firstOpen || value>lastDay;
                 return <button type="button" key={value} disabled={unavailable} aria-pressed={date === value}
-                  aria-label={longDate.format(day) + (closed(value) ? ', encerrado' : unavailable?', indisponível':'')}
+                  aria-label={longDate.format(day) + (unavailable ? ', ' + (closed(value) ? text.closed : text.unavailable) : '')}
                   onClick={() => changeDay(value)}>
-                  <span>{value === today ? 'Hoje' : week[day.getUTCDay()]}</span>
+                  <span>{value === today ? text.today : week[day.getUTCDay()]}</span>
                   <strong>{day.getUTCDate()}</strong>
                   <span>{months[day.getUTCMonth()]}</span>
                 </button>;
               })}
             </div>
-            <h2>Horário</h2>
+            <h2>{text.times}</h2>
             <div role="status" className={styles.availability}>
-              {!date && today ? 'Escolha a data da visita.'
-                : date && date < today ? 'Escolha uma data a partir de hoje.'
-                : date && date>lastDay ? 'Pode reservar até '+longDate.format(dayOf(lastDay))+'.'
-                : date && availability==='ready' && closed(date) ? 'A Furna encerra neste dia da semana. Escolha outro dia.'
-                : availability === 'loading' ? 'A consultar as mesas disponíveis…'
-                : availability === 'error' ? <>Não foi possível consultar os horários. <button type="button" onClick={() => changeDay(date, true)}>Tentar novamente</button></>
-                : !available(period) ? <>Não há horários para {peopleLabel} neste dia. {nextOpening(nextDay(date),hours)<=lastDay && <button type="button" onClick={() => {
+              {!date && today ? text.missingDate
+                : date && date < today ? text.pastDate
+                : date && date>lastDay ? text.lastDate(longDate.format(dayOf(lastDay)))
+                : date && availability==='ready' && closed(date) ? text.closedDay
+                : availability === 'loading' ? text.loading
+                : availability === 'error' ? <>{text.loadFailed} <button type="button" onClick={() => changeDay(date, true)}>{text.retry}</button></>
+                : !available(period) ? <>{text.noTimes(peopleLabel)} {nextOpening(nextDay(date),hours)<=lastDay && <button type="button" onClick={() => {
                   changeDay(nextOpening(nextDay(date),hours));
-                }}>Ver próximo dia de abertura</button>}</>
+                }}>{text.nextOpening}</button>}</>
                 : null}
             </div>
             {canChoose && available(period) && <>
-              <div role="group" aria-label="Serviço" className={styles.services}>
+              <div role="group" aria-label={text.service} className={styles.services}>
                 {services.map(item => (
                   <button type="button" key={item} aria-pressed={period === item} disabled={!available(item)}
                     onClick={() => { if (period !== item) { setService(item); setTime(''); setError(''); } }}>
-                    <ServiceIcon service={item} />{item}
+                    <ServiceIcon service={item} />{text.services[item]}
                   </button>
                 ))}
               </div>
-              <div className={styles.times} role="group" aria-label={`Horas disponíveis para ${peopleLabel}`}>
+              <div className={styles.times} role="group" aria-label={text.availableTimes(peopleLabel)}>
                 {slots.filter(slot => serviceOf(slot.time) === period).map(slot => {
                   const full = slot.seats < people;
                   return <button key={slot.time} type="button" aria-pressed={time === slot.time} disabled={full}
                     onClick={() => { setService(period); setTime(slot.time); setError(''); }}>
                     <strong>{slot.time}</strong>
-                    <span>{full ? 'Sem vagas' : `${slot.tables} ${slot.tables === 1 ? 'mesa' : 'mesas'}`}</span>
+                    <span>{full ? text.full : text.tables(slot.tables)}</span>
                   </button>;
                 })}
               </div>
             </>}
           </div>}
 
-          <form id="furna-contacts" className={styles.contacts} ref={form} onSubmit={sendRequest} hidden={!contacts}>
+          <form id="furna-contacts" className={styles.contacts} ref={form} noValidate onSubmit={sendRequest} hidden={!contacts}>
             <fieldset disabled={sending || !contacts}>
-              <legend>Como podemos entrar em contacto?</legend>
-              <label>Nome<input required name="name" autoComplete="name" maxLength={120} /></label>
-              <label>Telemóvel<input required type="tel" name="phone" autoComplete="tel" maxLength={30} /></label>
-              <label>Email<input required type="email" name="email" autoComplete="email" maxLength={254} /></label>
-              <label>Mensagem para a equipa (opcional)
-                <textarea name="message" rows={3} maxLength={2000} placeholder="Por exemplo, espaço para um carrinho de bebé" />
+              <legend>{text.contactLegend}</legend>
+              <label>{text.name}<input required name="name" autoComplete="name" maxLength={120}
+                aria-invalid={error === 'name'} aria-describedby={error === 'name' ? 'booking-error' : undefined} /></label>
+              <label>{text.phone}<input required type="tel" name="phone" autoComplete="tel" maxLength={30}
+                aria-invalid={error === 'phone'} aria-describedby={error === 'phone' ? 'booking-error' : undefined} /></label>
+              <label>Email<input required type="email" name="email" autoComplete="email" maxLength={254}
+                aria-invalid={error === 'email'} aria-describedby={error === 'email' ? 'booking-error' : undefined} /></label>
+              <label>{text.message}
+                <textarea name="message" rows={3} maxLength={2000} placeholder={text.placeholder} />
               </label>
-              <p>Evite incluir dados de saúde. Para informações sobre alergénios, ligue <Telephone/>.</p>
-              <p>A Furna usa os contactos para gerir este pedido. <a className="text-link" href="../privacidade/" target="_blank" rel="noreferrer">Privacidade e conservação dos dados (nova janela)</a></p>
+              <p>{text.health} <Telephone/>.</p>
+              <p>{text.privacy} <a className="text-link" href={href('../privacidade/')} target="_blank" rel="noreferrer">{text.policy}</a></p>
             </fieldset>
           </form>
 
           <div className={styles.side}>
             {!contacts && <div className={styles.party}>
-              <h2>Quem vem?</h2>
+              <h2>{text.party}</h2>
               {(Object.keys(guests) as (keyof Group)[]).map(kind => (
                 <div className={styles.guest} key={kind}>
                   <span>{guests[kind]}</span>
-                  <button type="button" aria-label={`Diminuir ${guests[kind].toLowerCase()}`}
+                  <button type="button" aria-label={`${text.decrease} ${guests[kind].toLowerCase()}`}
                     disabled={group[kind] <= (kind === 'adults' ? 1 : 0)} onClick={() => changeGroup(kind, -1)}>−</button>
                   <output aria-label={guests[kind]}>{group[kind]}</output>
-                  <button type="button" aria-label={`Aumentar ${guests[kind].toLowerCase()}`}
+                  <button type="button" aria-label={`${text.increase} ${guests[kind].toLowerCase()}`}
                     disabled={people >= 48} onClick={() => changeGroup(kind, 1)}>+</button>
                 </div>
               ))}
               <label className={styles.chair}>
                 <input type="checkbox" checked={chair} onChange={event => setChair(event.target.checked)} />
-                Precisamos de cadeira de bebé
+                {text.needChair}
               </label>
             </div>}
             <div className={styles.review}>
               {contacts && <div className={styles.reviewHead}>
-                <h2>O seu pedido</h2>
-                <button type="button" disabled={sending} onClick={editVisit}>Alterar</button>
+                <h2>{text.request}</h2>
+                <button type="button" disabled={sending} onClick={editVisit}>{text.edit}</button>
               </div>}
               <div aria-live="polite">{summary}</div>
               {/* Distinct keys prevent the Continue click from submitting the newly visible form. */}
               {contacts ? <button key="send" className={styles.primary} type="submit" form="furna-contacts" disabled={sending}>
-                {sending ? 'A enviar o pedido…' : 'Enviar pedido de reserva'}
+                {sending ? text.sending : text.submit}
               </button> : <button key="continue" className={styles.primary} type="button" disabled={!canChoose || !hasTime}
-                onClick={() => setContacts(true)}>{time ? 'Continuar para contactos' : 'Escolha um horário'}</button>}
-              <p>O pedido fica a aguardar confirmação da Furna. A esplanada funciona sem reservas.</p>
+                onClick={() => setContacts(true)}>{time ? text.continue : text.chooseTime}</button>}
+              <p>{text.approval}</p>
             </div>
           </div>
         </div>
         <details className={styles.rules}>
-          <summary>Regras, atrasos e cancelamentos</summary>
-          <p>As reservas online são para a sala interior, até {hours.maxDays} {hours.maxDays===1?'dia':'dias'} antes{hours.minNotice?' e com pelo menos '+durationText(hours.minNotice)+' de antecedência':''}. A duração prevista é de {durationText(hours.duration)}.</p>
-          <p>Os pedidos dependem de aprovação. O prazo habitual é de {durationText(hours.pendingHours*60)}. Pode ser ajustado ao próximo serviço e termina sempre até à hora prevista para a visita. Veja a hora exata de expiração depois do envio.</p>
-          <p>Para alterar ou cancelar, avise-nos assim que possível, de preferência com 24 horas de antecedência. Em caso de atraso, telefone. {hours.grace?'Após '+hours.grace+' min de atraso, a equipa poderá libertar a mesa.':'A equipa poderá libertar a mesa a partir da hora marcada.'}</p>
+          <summary>{text.rules}</summary>
+          {text.terms(hours).map((term, index) => <p key={index}>{term}</p>)}
         </details>
-        <p className={styles.help}>Precisa de ajuda? Ligue <Telephone />.</p>
+        <p className={styles.help}>{text.help} <Telephone />.</p>
       </>}
     </section>
   );
