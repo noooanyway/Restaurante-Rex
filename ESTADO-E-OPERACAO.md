@@ -27,11 +27,22 @@ Antes de abrir, escolhe **Serviço do dia → Imprimir serviço**. Guarda a folh
 - Em **Todas as reservas**, pesquisa por nome, telefone, email ou referência, combina data, serviço e estado e percorre os resultados. A pesquisa abrange o arquivo. Em **Histórico da reserva**, as novas alterações mostram a conta que interveio. Ações antigas sem autoria mantêm-se sem esse detalhe.
 - No fim do turno, revê pendentes, contactos e grupos que ainda estejam marcados à mesa. Em computadores partilhados, escolhe sempre **Sair** antes de entregar o equipamento.
 
+## Atender uma chamada para um grupo
+
+1. Abre **Serviço do dia → Simular grupo**. Escolhe o dia e escreve o número de adultos, crianças e bebés. Todos contam para a lotação. Indica se é necessária cadeira de bebé.
+2. Escolhe **Almoço** ou **Jantar** e a hora. A previsão mostra as mesas, os lugares do grupo e as mesas que sobram. A simulação não bloqueia a sala. Se não houver espaço, experimenta outro serviço ou dia.
+3. Usa **Continuar para nova reserva** para aproveitar os dados. Confere o horário e os contactos antes de escolher **Confirmar reserva**. As reservas introduzidas pela equipa ficam confirmadas. Os pedidos do site aguardam decisão e também ocupam mesas.
+4. Abre **Atribuir mesas** na ficha. A atribuição inicial segue a numeração das mesas disponíveis. Para as aproximar, usa **Usar sugestão** ou **Usar alternativa**. Também podes tocar nas mesas para juntar ou retirar, ou arrastar uma mesa livre para o grupo. Confere os lugares e escolhe **Guardar atribuição**. A mudança vale só para essa reserva.
+
+Com 12 mesas livres de quatro lugares, 6 a 8 pessoas ocupam duas mesas. Para 15 pessoas são quatro mesas, com um lugar de sobra e oito mesas livres. A sugestão tem em conta a posição na planta. Confirma se a junção é possível na sala. Para mudar o desenho da sala para todos os dias, usa **Organizar sala**.
+
 ## Horários e capacidade
 
 A configuração inicial tem segunda-feira de descanso e serviço de terça a domingo, das 12:00 às 15:00 e das 19:00 às 22:00. Os pedidos começam de 15 em 15 minutos e a duração inicial é de 60 minutos. As reservas são para o interior.
 
 - Para uma alteração regular, o proprietário abre **Definições → Horários**, escolhe dias, início e fim dos dois serviços e duração. Revê a pré-visualização e seleciona **Guardar horário**. A nova duração aplica-se a novos pedidos. Uma alteração que deixe reservas ativas fora do horário é recusada.
+- Na pré-visualização, escolhe a entrada ao almoço ou jantar. A saída e a próxima entrada possível na mesma mesa acompanham as alterações à duração e à pausa entre grupos. É um exemplo do horário. Para consultar vagas reais, usa **Simular grupo**.
+- No site, **Hoje · Ver semana** mostra o horário habitual dos próximos sete dias, na hora dos Açores. **Ver disponibilidade** abre a data escolhida e verifica as vagas e os bloqueios. As páginas abertas e visíveis consultam as atualizações a cada minuto e ao regressar ao separador. Se mudar a duração ou a hora deixar de estar disponível, o cliente volta a escolher a hora sem perder os contactos.
 - Para uma exceção, escolhe a data em **Sala → Bloqueios** e bloqueia o período ou o dia. Resolve primeiro as reservas incompatíveis. Em **Mesas e lugares**, o proprietário gere a capacidade.
 
 Em **Definições → Horários → Regras de reserva** o proprietário configura os seguintes valores iniciais.

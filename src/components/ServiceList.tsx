@@ -1,7 +1,8 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {active, bookingStatus, byVisit, count, displayDate, endTime, matches, message, statusLabels, tablesFor, today, type Block, type Booking, type Call, type Table} from './staff';
 import LiveRoom from './LiveRoom';
-import {defaultHours, isClosedDay, type ServiceHours} from '../data/serviceHours';
+import {defaultHours, daysOpen, durationText, isClosedDay, type ServiceHours} from '../data/serviceHours';
+import { GroupFields, group as readGroup, type GroupPlan } from './BookingFields';
 import {Icon} from './Icons';
 import StaffIcon from './StaffIcon';
 
@@ -14,6 +15,7 @@ const empty = {
 };
 type Props = {
   view: ListView; bookings: Booking[]; date: string; truncated?: boolean;
+  startBooking?:(plan:GroupPlan)=>void;
   call?: Call; settings?: ServiceHours;
   refresh?: () => Promise<void>; tables?:Table[]; blocks?:Block[]; print?:ReactNode;
   open: (id: string) => void; openFloor: (booking: Booking) => void;
@@ -47,7 +49,8 @@ const flow = {approved:'Por chegar',arrived:'À espera',seated:'À mesa',complet
 type Archive = {bookings:Booking[];total:number};
 const serviceOf = (time:string) => time<'16:00'?'lunch':'dinner';
 
-export default function ServiceList({view, bookings, date, truncated, open, openFloor, initialSearch, searchAll, call, settings=defaultHours, refresh, tables, blocks, print}: Props) {
+export default function ServiceList({view, bookings, date, truncated, open, openFloor, initialSearch, searchAll, call, settings=defaultHours, refresh, tables, blocks, print, startBooking}: Props) {
+  const [planning,setPlanning]=useState(false);
   const [search, setSearch] = useState(initialSearch);
   const [state, setState] = useState(view === 'service' ? 'active' : 'all');
   const [period, setPeriod] = useState('all');
@@ -102,6 +105,30 @@ export default function ServiceList({view, bookings, date, truncated, open, open
   function clear() { setSearch(''); setWhen(''); setPeriod('all'); setState(dayView ? 'active' : 'all'); setOffset(0); }
   return <>
     {dayView && <>
+      {startBooking && call && tables && <section className="day-planner" aria-label="Horário e simulação de mesas">
+        <div className="day-hours">
+          <div>
+            <strong><StaffIcon name="hours" size={17}/>{closed ? 'Encerrado neste dia' :
+              'Almoço '+settings.lunchStart+'–'+settings.lunchEnd+'  ·  Jantar '+settings.dinnerStart+'–'+settings.dinnerEnd}</strong>
+            <small>{daysOpen(settings)} · {durationText(settings.duration)} por reserva
+              {!!blocks?.length && ' · Bloqueios '+blocks.map(b=>b.start+'–'+b.end).join(', ')}</small>
+          </div>
+          <button type="button" className="staff-outline" aria-expanded={planning} onClick={()=>setPlanning(!planning)}>
+            <StaffIcon name="people" size={18}/>{planning ? 'Fechar simulação' : 'Simular grupo'}
+          </button>
+        </div>
+        {planning && <form onSubmit={event=>{
+          event.preventDefault();
+          const value=readGroup(new FormData(event.currentTarget));
+          if (!value.date || !value.time) return;
+          setPlanning(false);
+          startBooking({...value,date:String(value.date),time:String(value.time)});
+        }}>
+          <p>Indica o grupo e escolhe a hora para prever as mesas, sem criar uma reserva.</p>
+          <GroupFields date={date} call={call} tables={tables}/>
+          <button type="submit">Continuar para nova reserva<Icon name="next" size={17}/></button>
+        </form>}
+      </section>}
       {date===today() && call && refresh && tables ?
         <LiveRoom visits={base} all={bookings} tables={tables} blocks={blocks} settings={settings} call={call}
           refresh={refresh} open={open} openFloor={openFloor} print={print}/> :

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { defaultHours, minutes, type ServiceHours } from '../data/serviceHours';
-import { ContactFields, GroupFields, contact, group } from './BookingFields';
+import { ContactFields, GroupFields, contact, group, type GroupPlan } from './BookingFields';
+import type { Table } from './staff';
 import ReservationHistory from './ReservationHistory';
 import StaffDialog from './StaffDialog';
 import StaffIcon from './StaffIcon';
@@ -9,6 +10,8 @@ import { useBookingRequestId } from './useBookingRequestId';
 
 type Props = {
   initial?: Booking;
+  tables: Table[];
+  plan?: GroupPlan;
   actor?: string;
   settings?: ServiceHours;
   date: string;
@@ -75,7 +78,7 @@ function ServiceActions({visit, busy, change, extend, settings=defaultHours}: {
   </section>;
 }
 
-export default function BookingSheet({initial, actor, date, call, close, openFloor, saved, settings}: Props) {
+export default function BookingSheet({initial, actor, date, call, close, openFloor, saved, settings, tables, plan}: Props) {
   const requestId = useBookingRequestId();
   const [booking, setBooking] = useState(initial);
   const [revision,setRevision] = useState(0);
@@ -172,7 +175,7 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         {b.status === 'approved' && !b.service_state && <button className="staff-text danger" onClick={() => navigate('cancelled')}>Cancelar reserva</button>}
       </>}
       {decision && b && <>
-        <p>{decision === 'approved' ? 'A mesa fica confirmada para este grupo.' : 'As mesas ficam livres para outros pedidos. Esta ação não pode ser anulada.'} A seguir, avisa o cliente e regista o contacto.</p>
+        <p>{decision === 'approved' ? 'A atribuição fica confirmada para este grupo.' : 'As mesas ficam livres para outros pedidos. Esta ação não pode ser anulada.'} A seguir, avisa o cliente e regista o contacto.</p>
         <div className="sheet-footer">{back}
           <button className={decision !== 'approved' ? 'destructive' : ''} disabled={busy}
             onClick={() => save('/admin/bookings','PATCH',{id:b.id,status:decision},'Reserva '+states[decision].toLowerCase()+'.')}>
@@ -203,7 +206,7 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         }
       }}>
         {mode === 'manual' && <p className="staff-wide staff-notice">Para pedidos por telefone ou ao balcão. Ao guardar, a reserva fica confirmada e as mesas são atribuídas automaticamente.</p>}
-        {mode !== 'contact' && <GroupFields date={b?.date || (date < today() ? today() : date)} b={b} call={call}/>}
+        {mode !== 'contact' && <GroupFields date={b?.date || (date < today() ? today() : date)} b={b} call={call} tables={tables} plan={plan}/>}
         {mode !== 'visit' && <ContactFields b={b}/>}
         {mode === 'visit' && <p className="staff-wide">A sala volta a atribuir mesas disponíveis ao guardar. Confirma a alteração com o cliente.</p>}
         <div className="staff-wide sheet-footer">{back}<button disabled={busy}>{busy ? 'A guardar…' : mode === 'manual' ? 'Confirmar reserva' : 'Guardar alterações'}</button></div>

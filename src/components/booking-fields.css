@@ -120,6 +120,20 @@
   margin: 10px 0 0;
 }
 .staff .booking-fields .bf-issue button { display: block; padding: 0; }
+.day-planner { margin-block:0 16px; border-block:1px solid var(--line); padding-block:12px }
+.day-hours { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
+.day-hours strong { display:flex; align-items:center; gap:8px; font-size:.96rem; font-weight:600 }
+.day-hours small { display:block; margin-top:3px }
+.day-planner form { display:grid; gap:14px; padding:clamp(12px,2vw,24px); background:white; border:1px solid var(--line); border-radius:14px; margin-top:14px }
+.day-planner form > button { justify-self:end }
+.day-planner form > p { font-size:.96rem; color:var(--muted) }
+.bf-forecast { border-radius:10px; background:var(--acid); margin-top:12px; padding:14px; font-size:.94rem }
+.bf-forecast > div { display:flex; gap:3px; flex-wrap:wrap; margin-block:9px }
+.bf-forecast span { white-space:nowrap; padding:5px 10px; background:var(--ink); color:white; border-radius:4px; font-size:.9rem; font-weight:600 }
+.bf-forecast small { display:block; margin-top:3px }
+@media (max-width:560px) {
+  .day-hours > button, .day-planner form > button { width:100% }
+}
 @container (max-width: 440px) {
   .staff .booking-fields .bf-party { grid-template-columns: 1fr; gap: 8px; }
   .staff .booking-fields .bf-party > div { flex-direction: row; align-items: center; }

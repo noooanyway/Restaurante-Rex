@@ -215,7 +215,17 @@
   line-height: 1;
 }
 .guest button:disabled { background: transparent; }
-.guest output { text-align: center; font-size: 1.2rem; font-weight: 600; }
+.page .guest input[type="number"] {
+  width:100%; min-width:0; text-align:center; font-size:1.15rem; font-weight:600;
+  padding:0; background:transparent; border:0; appearance:textfield;
+}
+.guest input::-webkit-inner-spin-button,.guest input::-webkit-outer-spin-button { appearance:none }
+.arrangement { margin-bottom:1.15rem; font-size:.94rem; line-height:1.45; color:var(--soft) }
+.arrangement span { display:flex; gap:2px; margin:0 0 .6rem; padding:.22rem 0 }
+.arrangement i { display:block; width:1.25rem; height:.85rem; position:relative; border-radius:3px; background:var(--selected) }
+.arrangement i::before,.arrangement i::after { position:absolute; content:''; left:22%; right:22%; height:2px; background:var(--selected); border-radius:4px }
+.arrangement i::before { top:-4px }
+.arrangement i::after { bottom:-4px }
 .chair {
   display: flex;
   align-items: center;
@@ -335,6 +345,7 @@
 }
 
 @media (max-width: 32rem) {
+  .times span { font-size:.81rem; text-wrap:balance }
   .page { width: 91%; padding-top: 1.5rem; }
   .days { gap: .2rem; }
   .days button { padding: .5rem 0; }

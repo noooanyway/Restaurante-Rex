@@ -51,7 +51,8 @@
 .seat-inputs strong { display:block; font-size:.92rem; margin-bottom:6px }
 .person-count { display:flex; align-items:center; justify-content:space-between; border:1px solid var(--staff-ring); border-radius:9px }
 .staff .person-count button { padding:0; width:46px; min-height:44px; font-size:1.5rem; border:0 }
-.person-count output { font-weight:650; font-size:1.14rem }
+.staff .person-count input { min-width:0; flex:1; text-align:center; font-weight:650; font-size:1.14rem; padding:0; border:0; appearance:textfield }
+.staff .person-count input::-webkit-inner-spin-button,.staff .person-count input::-webkit-outer-spin-button { appearance:none }
 .seat-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),1fr)); gap:8px }
 .staff .seat-grid button.staff-outline { flex-direction:column; padding:10px 5px; gap:5px }
 .staff .seat-grid .staff-outline>span { display:flex; gap:5px; align-items:center }

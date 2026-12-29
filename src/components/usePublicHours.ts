@@ -11,6 +11,29 @@ const listeners = new Set<()=>void>();
 const snapshot = ()=>current;
 const initial = ()=>api ? undefined : defaultHours;
 
+// Other browsers check once a minute. A save in another tab triggers an
+// immediate fetch, never trusting local storage as the source of the hours.
+const revisionKey = 'furna-hours-revision';
+export function notifyHoursChanged(version:number) {
+  try { localStorage.setItem(revisionKey, String(version)); } catch { /* Polling still works. */ }
+}
+
+export function watchService(refresh:()=>void) {
+  const check = () => { if (!document.hidden && navigator.onLine) refresh(); };
+  const changed = (event:StorageEvent) => { if (event.key===revisionKey) check(); };
+  const timer = window.setInterval(check,60000);
+  window.addEventListener('storage',changed);
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('online',check);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener('storage',changed);
+    document.removeEventListener('visibilitychange',check);
+    window.removeEventListener('online',check);
+  };
+}
+let stopWatching:(()=>void) | undefined;
+
 export function publishHours(value:ServiceHours) {
   if (current && current.version>=value.version) return;
   current={...defaultHours,...value};
@@ -36,17 +59,13 @@ async function load() {
 
 function subscribe(listener:()=>void) {
   listeners.add(listener);
-  if (listeners.size===1) {
+  if (listeners.size===1 && api) {
     void load();
-    document.addEventListener('visibilitychange',load);
-    window.addEventListener('online',load);
+    stopWatching=watchService(load);
   }
   return ()=>{
     listeners.delete(listener);
-    if (!listeners.size) {
-      document.removeEventListener('visibilitychange',load);
-      window.removeEventListener('online',load);
-    }
+    if (!listeners.size) stopWatching?.();
   };
 }
 

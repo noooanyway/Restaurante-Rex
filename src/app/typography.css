@@ -59,12 +59,13 @@ a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text
 .photo-buttons button:hover,.close-picture:hover { background:#0007 }
 
 .visit-strip { border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--paper) 92%,var(--ink) 8%) }
-.visit-strip .furna-width { display:grid; grid-template-columns:1fr 1.12fr 1fr; padding-block:1.65rem }
-.visit-strip a { display:flex; justify-content:center; align-items:center; gap:1.15rem; font-size:1rem; line-height:1.5 }
-.visit-strip a+a { border-left:1px solid var(--line) }
-.visit-strip svg { stroke-width:1.35; flex:none; color:var(--accent) }
-.visit-strip strong { display:block; font-size:.8rem; font-weight:650; letter-spacing:.115em; text-transform:uppercase; margin-bottom:.28rem }
-.visit-strip a:hover strong, .text-link, .furna-footer a:not(.word-logo):hover, .menu-phone a { text-decoration:underline; text-underline-offset:4px }
+.visit-links { display:grid; grid-template-columns:1fr 1.12fr 1fr; padding-block:1.65rem }
+.visit-links > :is(a,button) { display:flex; justify-content:center; align-items:center; gap:1.15rem; font-size:1rem; line-height:1.5; text-align:left }
+.visit-links > button { border-inline:1px solid var(--line); font-variant-numeric:tabular-nums }
+.visit-links > :is(a,button) svg { stroke-width:1.35; flex:none; color:var(--accent) }
+.visit-links > :is(a,button) strong { display:block; font-size:.8rem; font-weight:650; letter-spacing:.115em; text-transform:uppercase; margin-bottom:.28rem }
+.visit-links > button strong svg { display:inline; margin-left:.3rem; vertical-align:-.22em }
+.visit-links > :is(a,button):hover strong, .text-link, .furna-footer a:not(.word-logo):hover, .menu-phone a { text-decoration:underline; text-underline-offset:4px }
 .furna-home h2 { font-size:clamp(3rem,5vw,5rem); letter-spacing:-.045em; line-height:1.05; font-weight:500 }
 .show-gallery { padding-block:clamp(3rem,5vw,5.5rem) }
 
@@ -89,7 +90,7 @@ a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text
 .gallery-grid button svg { flex:none }
 .lightbox { margin:auto; width:94vw; max-width:100rem; background:transparent; color:white }
 .lightbox::backdrop { background:#0b0a08f5 }
-body:has(.lightbox[open]) { overflow:hidden }
+body:has(.lightbox[open], .visit-links dialog[open]) { overflow:hidden }
 .lightbox-picture { position:relative; height:76svh }
 .lightbox-picture img { object-fit:contain }
 .close-picture { position:absolute; top:.5rem; right:.5rem; background:#1119 }
@@ -124,8 +125,8 @@ body:has(.lightbox[open]) { overflow:hidden }
   .visitor-head nav { gap:1.4rem }
   .visitor-head .furna-width { height:5.2rem }
   .visitor-head .word-logo { width:9rem }
-  .visit-strip a { font-size:.92rem; gap:.6rem; padding-inline:.65rem }
-  .visit-strip .furna-width { width:96% }
+  .visit-links > :is(a,button) { font-size:.92rem; gap:.6rem; padding-inline:.65rem }
+  .visit-strip .visit-links { width:96% }
   .table-invite .furna-width { gap:5% }
   .footer-info { display:grid; grid-template-columns:repeat(2,1fr) }
   .furna-hero::before { background:linear-gradient(#140e09dc,transparent 35%,transparent 64%,#100905a3),linear-gradient(90deg,#100c09b5,#100c0966 45%,transparent 85%) }
@@ -140,7 +141,7 @@ body:has(.lightbox[open]) { overflow:hidden }
   .nav-trigger { display:grid; place-items:center; width:44px; height:44px; flex:none; margin-right:-.55rem }
   .furna-hero > img { object-position:63% center }
   .intro-title h1 { font-size:7rem }
-  .visit-strip a { flex-direction:column; text-align:center }
+  .visit-links > :is(a,button) { flex-direction:column; text-align:center }
   .table-invite .furna-width { display:flex; flex-direction:column; text-align:center; gap:1.5rem }
   .table-invite .locality { display:none }
   .table-invite .island { max-width:19rem }
@@ -169,11 +170,11 @@ body:has(.lightbox[open]) { overflow:hidden }
   .slide-lines button { width:1.55rem }
   .slide-title { font-size:1.25rem; gap:.3rem }
   .slide-title svg { width:15px }
-  .visit-strip .furna-width { grid-template-columns:1fr; padding-block:.8rem; width:90% }
-  .visit-strip a { flex-direction:row; text-align:left; gap:1rem; justify-content:flex-start; padding:.9rem .45rem; font-size:.96rem }
-  .visit-strip svg { width:1.45rem }
-  .visit-strip a+a { border:0; border-top:1px solid var(--line) }
-  .visit-strip strong { margin:0; font-size:.76rem }
+  .visit-strip .visit-links { grid-template-columns:1fr; padding-block:.8rem; width:90% }
+  .visit-links > :is(a,button) { flex-direction:row; text-align:left; gap:1rem; justify-content:flex-start; padding:.9rem .45rem; font-size:.96rem }
+  .visit-links > :is(a,button) > svg { width:1.45rem }
+  .visit-links > button { border-inline:0; border-block:1px solid var(--line) }
+  .visit-links > :is(a,button) strong { margin:0; font-size:.76rem }
   .table-invite { padding-block:3rem }
   .table-invite .island { max-width:16rem }
   .gallery-head { margin-bottom:1.5rem }

@@ -4,6 +4,7 @@ import { count, message, type Call, type Table } from './staff';
 import { useBookingRequestId } from './useBookingRequestId';
 import StaffDialog from './StaffDialog';
 import { Icon } from './Icons';
+import { suggestTables, together } from './tableSuggestion';
 
 type Props = {
   date:string; time:string; limit:number; reason:string; settings:ServiceHours; call:Call;
@@ -14,6 +15,7 @@ type Offer = {availableIds:number[];tables:Table[]};
 export default function WalkIn({date,time,limit,reason,settings,call,preferred,close,done}:Props) {
   const requestId = useBookingRequestId();
   const [people,setPeople] = useState(2);
+  const [empty,setEmpty] = useState(false);
   const [wanted,setWanted] = useState(settings.duration);
   const [selection,setSelection] = useState<number[]>(preferred?[preferred]:[]);
   const [busy,setBusy] = useState(false);
@@ -27,6 +29,8 @@ export default function WalkIn({date,time,limit,reason,settings,call,preferred,c
   const selected = tables.filter(t=>selection.includes(t.id));
   const seats = selected.reduce((n,t)=>n+t.seats,0);
   const missing = !!offer && selected.length!==selection.length;
+  const suggested = offer ? suggestTables(offer.tables, offer.availableIds, people, selection) : [];
+  const currentSuggestion = suggested.length===selection.length && suggested.every(id=>selection.includes(id));
   const canSeat = !!offer && !missing && seats>=people && !busy && !reason;
 
   useEffect(()=>{
@@ -72,7 +76,13 @@ export default function WalkIn({date,time,limit,reason,settings,call,preferred,c
           <strong>Pessoas</strong>
           <div className="person-count">
             <button type="button" className="staff-outline" aria-label="Diminuir pessoas" disabled={busy||people<=1} onClick={()=>setPeople(people-1)}>−</button>
-            <output aria-label="Total de pessoas">{people}</output>
+            <input aria-label="Total de pessoas" type="number" inputMode="numeric" min={1} max={48}
+              disabled={busy} value={empty?'':people} onFocus={e=>e.target.select()} onBlur={()=>setEmpty(false)}
+              onChange={event=>{
+                const raw=event.target.value;
+                setEmpty(!raw);
+                if (/^\d+$/.test(raw)) setPeople(Math.max(1,Math.min(48,Number(raw))));
+              }}/>
             <button type="button" className="staff-outline" aria-label="Aumentar pessoas" disabled={busy||people>=48} onClick={()=>setPeople(people+1)}>+</button>
           </div>
         </div>
@@ -86,6 +96,11 @@ export default function WalkIn({date,time,limit,reason,settings,call,preferred,c
       <div>
         <strong>Mesas livres</strong>
         <p>Escolhe uma mesa ou junta várias para este grupo.</p>
+        {offer && !!tables.length && (suggested.length
+          ? <button className="staff-outline" type="button" disabled={busy || currentSuggestion}
+            onClick={()=>{setSelection(suggested); setError('');}}>
+            {currentSuggestion ? 'Sugestão selecionada' : 'Usar sugestão'} · {suggested.join(' + ')}
+          </button> : <p className="staff-notice" role="status">Não há lugares suficientes para este grupo neste período.</p>)}
       </div>
       {response?.key!==key ? <p role="status">A verificar as mesas…</p> :
         !offer ? <p role="alert" className="admin-alert">Não foi possível consultar a sala. <button className="staff-outline" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></p> :
@@ -105,6 +120,7 @@ export default function WalkIn({date,time,limit,reason,settings,call,preferred,c
           })}
         </div>}
       {missing && !!tables.length && <p className="staff-notice" role="status">A disponibilidade mudou. Escolhe novamente as mesas para este grupo.</p>}
+      {offer && !missing && !together(offer.tables,selection) && <p className="staff-notice">Mesas separadas na planta. Confirma se as podes juntar.</p>}
       {error && <p role="alert" className="admin-alert">{error}</p>}
       <div className="seat-save">
         <strong role="status">{seats===1?'1 lugar':seats+' lugares'} para {count(people,'pessoa')}</strong>

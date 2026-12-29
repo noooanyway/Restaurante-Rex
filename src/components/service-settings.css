@@ -14,9 +14,23 @@
 .hours-period input[type=time] { appearance:none; text-align:left }
 .hours-duration { grid-template-columns:minmax(160px,1fr) 2fr; align-items:end; gap:24px }
 .hours-duration small { align-self:center }
-.hours-preview { padding:18px 22px; border-radius:14px; background:var(--acid); display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
-.hours-preview p { margin:0 0 4px }
-.hours-preview>div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; font-size:.95rem }
+.hours-preview { padding:clamp(16px,2.4vw,24px); border-radius:14px; background:var(--acid) }
+.hours-preview header,.hours-example h3 { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.hours-preview header { justify-content:space-between; gap:4px 16px }
+.hours-preview header span { font-size:.94rem; font-weight:550 }
+.hours-examples { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:18px 30px; margin:14px 0 }
+.hours-example { padding-top:14px; border-top:1px solid var(--staff-ring) }
+.hours-example h3 span { margin-left:auto; font-size:.98rem; letter-spacing:0 }
+.hours-preview .hours-example p { font-size:.9rem; color:var(--ink) }
+.hours-timeline { margin:10px 0 12px; height:8px; border-radius:4px; background:linear-gradient(to right,#bed8cf calc(100% - 1px),transparent 0) }
+.hours-timeline span { display:block; height:100%; border-radius:4px; background:var(--accent) }
+.hours-example-times,.hours-example-times dl { display:grid; align-items:end; gap:6px clamp(8px,1.3vw,16px) }
+.hours-example-times { grid-template-columns:5.7rem 1fr }
+.hours-example-times dl { grid-template-columns:auto 1fr }
+.hours-example-times dt,.admin-page .hours-example-times label { font-size:.86rem; font-weight:500; line-height:1.35 }
+.hours-example-times dd { display:flex; align-items:center; min-height:45px; font-weight:650; margin-top:6px; line-height:1.3 }
+.admin-page .hours-example-times select:not([type=radio]) { padding-inline:9px; font-weight:600 }
+.admin-page .hours-preview small { display:block; color:#345652; margin-top:4px; text-wrap:pretty }
 .hours-history summary { font-weight:600; cursor:pointer }
 .rule-sheet { display:block }
 .rule-sheet summary { cursor:pointer; font-weight:700; font-size:1.125rem }

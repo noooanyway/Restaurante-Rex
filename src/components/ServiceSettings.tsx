@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { defaultRules, type Rules, daysOpen, durationText, minutes, mondayFirst, validTimes, weekdays, type ServiceHours } from '@/data/serviceHours';
+import { addMinutes, defaultRules, type Rules, daysOpen, durationText, minutes, mondayFirst, validTimes, weekdays, type ServiceHours } from '@/data/serviceHours';
 import { message, timeZone, type Call } from './staff';
 import StaffIcon from './StaffIcon';
+import { notifyHoursChanged } from './usePublicHours';
 import './service-settings.css';
 
 type Props = {settings?:ServiceHours;call:Call;refresh:()=>Promise<void>};
@@ -43,6 +44,39 @@ function validate(data:ServiceHours) {
 
 function previous(data:ServiceHours) {
   return daysOpen(data)+' · '+data.lunchStart+'–'+data.lunchEnd+' e '+data.dinnerStart+'–'+data.dinnerEnd+' · '+durationText(data.duration);
+}
+
+function ServicePreview({form,period,arrivals}:{
+  form:ServiceHours;period:typeof periods[number];arrivals:string[];
+}) {
+  const {name,from,to,icon}=period;
+  const [picked,setPicked]=useState('');
+  const times=arrivals.filter(time=>time>=form[from] && time<form[to]);
+  // Only a valid schedule reaches the preview. Keep the chosen arrival while it still fits.
+  const arrival=times.includes(picked)?picked:times[0];
+  const departure=addMinutes(arrival,form.duration);
+  const next=times.find(time=>minutes(time)>=minutes(departure)+form.buffer);
+  const span=minutes(form[to])-minutes(form[from]);
+  return <section className="hours-example">
+    <h3><StaffIcon name={icon} size={19}/>{name} <span>{form[from]}–{form[to]}</span></h3>
+    <p aria-live="polite">{times.length===1 ? 'Uma entrada às '+times[0] :
+      <>{times.length} horários de entrada das <strong>{times[0]}</strong> às <strong>{times[times.length-1]}</strong></>}</p>
+    <div className="hours-timeline" aria-hidden="true" style={{backgroundSize:15/span*100+'% 100%'}}>
+      <span style={{marginLeft:(minutes(arrival)-minutes(form[from]))/span*100+'%',width:form.duration/span*100+'%'}}/>
+    </div>
+    <div className="hours-example-times">
+      <label>Entrada
+        <select aria-label={'Simular entrada · '+name} value={arrival} disabled={times.length===1}
+          onChange={event=>setPicked(event.target.value)}>
+          {times.map(time=><option key={time}>{time}</option>)}
+        </select>
+      </label>
+      <dl aria-live="polite" aria-atomic="true">
+        <div><dt>Saída</dt><dd>{departure}</dd></div>
+        <div><dt>Próxima entrada</dt><dd>{next ?? 'Sem horário'}</dd></div>
+      </dl>
+    </div>
+  </section>;
 }
 
 export default function ServiceSettings({settings,call,refresh}:Props) {
@@ -90,6 +124,7 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
     setNote('');
     try {
       const result = await call('/admin/settings','PATCH',draft) as {settings:ServiceHours};
+      notifyHoursChanged(result.settings.version);
       setDraft(undefined);
       setSnapshot({settings:result.settings,history:[]});
       setNote('Horário publicado. As reservas existentes mantêm a sua duração.');
@@ -141,9 +176,22 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
               {Array.from({length:11},(_,i)=>30+15*i).map(d=><option key={d} value={d}>{durationText(d)}</option>)}
             </select>
           </label>
-          <small>As entradas começam a cada 15 minutos, até à última hora em que cabe uma reserva completa. Hora dos Açores.</small>
+          <small>As entradas são de 15 em 15 minutos. A última reserva tem de terminar até ao fecho. Hora dos Açores.</small>
         </div>
       </fieldset>
+      {!issue && <section className="hours-preview" aria-label="Simulação do horário">
+        <header>
+          <h2>{dirty?'Pré-visualização · por guardar':'Horário publicado'}</h2>
+          <span aria-live="polite">{daysOpen(form)} · {durationText(form.duration)} por reserva</span>
+        </header>
+        <div className="hours-examples">
+          {periods.map(period=><ServicePreview key={period.from} period={period} form={form} arrivals={arrivals}/>)}
+        </div>
+        <small>Escolhe uma entrada para ver quando a mesa pode receber outro grupo neste serviço.
+          {' '}{form.buffer?'Pausa de '+form.buffer+' min entre grupos.':'Sem pausa adicional.'} A simulação não verifica vagas.</small>
+        <small>Reservas online até {form.maxDays} {form.maxDays===1?'dia':'dias'} antes
+          {form.minNotice?' · Antecedência mínima de '+durationText(form.minNotice):' · Sem antecedência mínima'}</small>
+      </section>}
       <details className="hours-sheet rule-sheet">
         <summary>Regras de reserva <small>Antecedência, avisos e privacidade</small></summary>
         <fieldset disabled={busy}>
@@ -162,16 +210,7 @@ export default function ServiceSettings({settings,call,refresh}:Props) {
             <p className="staff-notice" role="alert">A limpeza está em atraso. Pede apoio técnico para verificar a execução na Cloudflare.</p>}
         </fieldset>
       </details>
-      {issue ? <p role="alert" className="staff-notice">{issue}</p> :
-        <div className="hours-preview" aria-live="polite">
-          <h3>{dirty?'Pré-visualização':'Horário publicado'}</h3>
-          <p>{daysOpen(form)} · {durationText(form.duration)} por reserva</p>
-          <small>Online com {form.minNotice} min de antecedência e até {form.maxDays} {form.maxDays===1?'dia':'dias'} antes · {form.buffer?form.buffer+' min entre grupos':'Sem pausa adicional'}</small>
-          {periods.map(({from,to,name})=>{
-            const list=arrivals.filter(time=>time>=form[from] && time<form[to]);
-            return <div key={name}><span>{name}</span><strong>{list.length===1?'Entrada às '+list[0]:'Entradas das '+list[0]+' às '+list[list.length-1]}</strong></div>;
-          })}
-        </div>}
+      {issue && <p role="alert" className="staff-notice">{issue}</p>}
       {conflict && <p className="staff-notice" role="alert">O horário foi alterado noutro dispositivo. Descarta estas alterações para carregar a versão atual.</p>}
       {error && <p role="alert" className="admin-alert">{error}</p>}
       {note && <p role="status" className="staff-success">{note}</p>}

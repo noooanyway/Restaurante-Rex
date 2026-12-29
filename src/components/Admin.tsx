@@ -8,6 +8,7 @@ import { Island } from './Engravings';
 import StaffIcon from './StaffIcon';
 import StaffDialog from './StaffDialog';
 import BookingSheet from './BookingSheet';
+import type { GroupPlan } from './BookingFields';
 import ServiceList, {type ListView} from './ServiceList';
 import { StaffEmails, TableSettings } from './StaffSettings';
 import FloorPlan from './FloorPlan';
@@ -220,6 +221,11 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<'menu'|'guide'|'new'|Booking>();
+  const [plan, setPlan] = useState<GroupPlan>();
+  function startBooking(group?: GroupPlan) {
+    setPlan(group);
+    setDialog('new');
+  }
   const [floorStart, setFloorStart] = useState<{time:string; id:string}>();
   const latest = useRef(0);
   const call: Call = useCallback((path,method='GET',data) =>
@@ -381,7 +387,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
             <RequestAlerts snapshot={snapshot} call={call} reload={async()=>{await load(date,true);}} disabled={busy||!!dialog}
             list={()=>navigate('pending')} open={open}/>
           <button className="icon-button" aria-label="Atualizar" title="Atualizar" disabled={busy} onClick={()=>reload(date)}><StaffIcon name="refresh"/></button>
-          <button className="new-booking" disabled={busy || !snapshot} onClick={()=>setDialog('new')}><StaffIcon name="plus"/>Nova reserva</button>
+          <button className="new-booking" disabled={busy || !snapshot} onClick={()=>startBooking()}><StaffIcon name="plus"/>Nova reserva</button>
         </div>
       </header>
       <div className="staff-work">
@@ -416,7 +422,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
         {snapshot && <>
-          {isList(view) && <ServiceList call={call} refresh={refresh} tables={tables} blocks={snapshot.blocks}
+          {isList(view) && <ServiceList call={call} refresh={refresh} tables={tables} blocks={snapshot.blocks} startBooking={startBooking}
             print={<PrintService date={date} owner={!manager} updated={updated} bookings={bookings} blocks={snapshot.blocks}/>}
             settings={snapshot.settings} key={view+'-'+date+'-'+query} view={view} date={date} bookings={bookings} truncated={snapshot.truncated}
             open={open} openFloor={openFloor} initialSearch={query} searchAll={q=>navigate('all',q)}/>}
@@ -445,13 +451,14 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         <strong>Durante o serviço</strong>
         <p>Um grupo sem marcação? Escolhe Sentar sem reserva, indica as pessoas, a duração e as mesas. A sala mostra as chegadas em atraso e possíveis conflitos com o próximo grupo.</p>
         <p>Abre a reserva do dia e regista a chegada. Quando o grupo se sentar, escolhe Sentar grupo. No fim, usa Concluir e libertar. Só regista uma falta após a hora prevista e depois de confirmares com a equipa.</p>
-        <p>Para pedidos por telefone, usa Nova reserva. Ao guardar, a mesa fica confirmada. Na Agenda por mesa, consulta as ocupações do dia. Para juntar mesas, abre a Planta da sala, seleciona o grupo, escolhe as mesas e guarda.</p>
+        <p>Para pedidos por telefone, usa Simular grupo em Serviço do dia. Escolhe as pessoas e a hora para prever quantas mesas vão ser necessárias. Só a gravação da reserva ocupa as mesas.</p>
+        <p>Na Planta da sala, escolhe o grupo e usa a sugestão de mesas próximas ou toca nas mesas para juntar ou retirar. Confirma que as consegues juntar fisicamente e escolhe Guardar atribuição. A junção vale só para essa reserva.</p>
         <strong>Ao terminar</strong>
         <p>Confere o que ficou por aprovar ou comunicar. Usa Sair antes de deixares o dispositivo. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade.</p>
         <a className="staff-link" href="../manual-furna.pdf" target="_blank" rel="noreferrer">Abrir manual ilustrado (PDF)</a>
       </div>
     </StaffDialog>}
-    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call}
+    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call} tables={tables} plan={dialog==='new'?plan:undefined}
       close={()=>setDialog(undefined)} openFloor={openFloor} saved={saved}/>}
   </main>;
 }

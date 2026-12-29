@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { bookingConfig } from '@/data/booking';
 import { bookingText, type BookingError } from '@/data/bookingText';
 import { addMinutes, daysOpen, defaultHours, durationText, isClosedDay, validTimes, type ServiceHours } from '@/data/serviceHours';
 import { useBookingRequestId } from './useBookingRequestId';
-import { publishHours, usePublicHours } from './usePublicHours';
+import { publishHours, usePublicHours, watchService } from './usePublicHours';
 import { useLanguage } from './Language';
 import Telephone from './Telephone';
 import { Icon } from './Icons';
@@ -26,6 +26,13 @@ const azores = new Intl.DateTimeFormat('sv-SE', {
 
 function dayOf(date: string) {
   return new Date(date + 'T12:00:00Z');
+}
+
+function dateFromLink(first:string, last:string) {
+  const date=new URLSearchParams(location.search).get('date');
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date<first || date>last) return;
+  const value=dayOf(date);
+  if (Number.isFinite(value.getTime()) && value.toISOString().slice(0,10)===date) return date;
 }
 
 function nextDay(date: string, offset = 1) {
@@ -104,12 +111,14 @@ export default function ReservationRequest() {
   const [today, setToday] = useState('');
   const liveHours = usePublicHours();
   const [offeredHours,setOfferedHours] = useState<ServiceHours>();
-  const hours = offeredHours ?? liveHours ?? defaultHours;
+  const hours = liveHours ?? offeredHours ?? defaultHours;
+  const [hoursChanged,setHoursChanged] = useState(false);
   const closed = (date:string)=>isClosedDay(date,hours);
   const requestId = useBookingRequestId();
   const [firstOpen, setFirstOpen] = useState('');
   const [date, setDate] = useState('');
   const [group, setGroup] = useState<Group>({ adults: 2, children: 0, babies: 0 });
+  const [emptyField,setEmptyField] = useState<keyof Group>();
   const [chair, setChair] = useState(false);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -132,14 +141,21 @@ export default function ReservationRequest() {
     group.children && text.children(group.children),
     group.babies && text.babies(group.babies),
   ].filter(Boolean).join(' · ');
-  const hasTime = slots.some(slot => slot.time === time && slot.seats >= people);
+  const selectedSlot = slots.find(slot => slot.time === time && slot.seats >= people);
+  const standardTables = Math.ceil(people/4);
+  const hasTime = !!selectedSlot;
   const available = (period: Service) => slots.some(slot =>
     serviceOf(slot.time) === period && slot.seats >= people);
   const lastDay=today && nextDay(today,hours.maxDays);
-  const canChoose = availability === 'ready' && !!date && date >= today && date<=lastDay && !closed(date);
+  const outdated = !!liveHours && !!offeredHours && offeredHours.version < liveHours.version;
+  // After an interrupted POST our own request may already occupy the last
+  // tables. Keep its slot and version so retrying can recover the reference.
+  const recovering = contacts && error==='unknown';
+  const pauseRefresh = sending || !!reference || recovering;
+  const canChoose = recovering || (!outdated && availability === 'ready' && !!date && date >= today && date<=lastDay && !closed(date));
   const dateLabel = date ? longDate.format(dayOf(date)) : text.chooseDate;
   // Keep the seven-day strip in step with the calendar, including across month boundaries.
-  const elapsed = today && date > today ? (dayOf(date).getTime() - dayOf(today).getTime()) / 86400000 : 0;
+  const elapsed = today && date > today && date<=lastDay ? (dayOf(date).getTime() - dayOf(today).getTime()) / 86400000 : 0;
   const firstDay = today && nextDay(today, Math.floor(elapsed / 7) * 7);
 
   useEffect(() => {
@@ -148,11 +164,51 @@ export default function ReservationRequest() {
     const first=firstAvailableDay(day,liveHours ?? defaultHours);
     setToday(day);
     setFirstOpen(first);
-    setDate(first);
+    setDate(dateFromLink(day,nextDay(day,(liveHours ?? defaultHours).maxDays)) ?? first);
   }, [liveHours,today]);
 
+  // Keep the contact fields mounted. Only require a new choice if the old
+  // slot no longer fits, or if its duration changed while the form was open.
+  const offerLoaded = useEffectEvent((options:Slot[], settings?:ServiceHours) => {
+    if (pauseRefresh) return;
+    if (settings && liveHours && settings.version<liveHours.version) {
+      setAvailability('error');
+      return;
+    }
+    const updated = settings ? {...defaultHours,...settings} : hours;
+    if (settings) {
+      publishHours(updated);
+      setOfferedHours(updated);
+    }
+    if (offeredHours && offeredHours.version!==updated.version) setHoursChanged(true);
+    if (time && (!options.some(s=>s.time===time && s.seats>=people) ||
+        (offeredHours && offeredHours.duration!==updated.duration))) {
+      setTime('');
+      setContacts(false);
+      setError('changed');
+    }
+    setFirstOpen(firstAvailableDay(today,updated));
+    setSlots(options);
+    setAvailability('ready');
+  });
+
   useEffect(() => {
-    if (!api || !date || date < today || date>lastDay) return;
+    if (!api || !today || pauseRefresh) return;
+    return watchService(()=>{
+      setToday(azores.format(new Date()).slice(0,10));
+      setReload(n=>n+1);
+    });
+  },[today,pauseRefresh]);
+
+  useEffect(() => {
+    if (!api || pauseRefresh || !date) return;
+    if (date<today || date>lastDay) {
+      if (time) setError(date<today ? 'past' : 'changed');
+      setTime('');
+      setContacts(false);
+      setSlots([]);
+      return;
+    }
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       controller.abort();
@@ -164,15 +220,7 @@ export default function ReservationRequest() {
         const { slots: options, settings }: { slots: Slot[]; settings?: ServiceHours } = await response.json();
         if (!Array.isArray(options)) throw new Error();
         if (controller.signal.aborted) return;
-        if (settings) {
-          publishHours(settings);
-          const current={...defaultHours,...settings};
-          setOfferedHours(current);
-          const [day] = azores.format(new Date()).split(' ');
-          setFirstOpen(firstAvailableDay(day,current));
-        }
-        setSlots(options);
-        setAvailability('ready');
+        offerLoaded(options,settings);
       })
       .catch(() => {
         if (!controller.signal.aborted) setAvailability('error');
@@ -182,7 +230,7 @@ export default function ReservationRequest() {
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [date, today, reload, lastDay]);
+  }, [date, today, reload, lastDay, liveHours?.version, pauseRefresh]);
 
   useEffect(() => {
     if (error) notice.current?.focus();
@@ -201,6 +249,12 @@ export default function ReservationRequest() {
     setSlots([]);
     setAvailability('loading');
     setError('');
+    setHoursChanged(false);
+    const url=new URL(location.href);
+    if (url.searchParams.has('date') && value) {
+      url.searchParams.set('date',value);
+      window.history.replaceState(window.history.state,'',url);
+    }
     if (refresh) setReload(n => n + 1);
   }
 
@@ -210,8 +264,10 @@ export default function ReservationRequest() {
     changeDay(target < firstOpen ? firstOpen : opening>lastDay ? target : opening);
   }
 
-  function changeGroup(kind: keyof Group, delta: number) {
-    setGroup({ ...group, [kind]: group[kind] + delta });
+  function changeGroup(kind: keyof Group, value: number) {
+    const next = Math.min(48-people+group[kind],Math.max(kind==='adults' ? 1 : 0,value));
+    const delta = next-group[kind];
+    setGroup({ ...group, [kind]: next });
     if (time && !slots.some(slot => slot.time === time && slot.seats >= people + delta)) {
       setTime('');
       setError({ time });
@@ -278,7 +334,7 @@ export default function ReservationRequest() {
   const summary = (
     <dl className={styles.summary}>
       <div><dt>{text.date}</dt><dd>{dateLabel}</dd></div>
-      <div><dt>{text.time}</dt><dd>{time ? time+' – '+addMinutes(time,hours.duration) : text.noTime}</dd></div>
+      <div><dt>{text.time}</dt><dd>{time ? time+' – '+addMinutes(time,offeredHours?.duration ?? hours.duration) : text.noTime}</dd></div>
       <div><dt>{text.group}</dt><dd>{peopleLabel}
         {(contacts || reference) && <small>{composition}</small>}
         {chair && <small>{text.chair}</small>}
@@ -316,6 +372,10 @@ export default function ReservationRequest() {
       </div>
 
       {!api ? <p className={styles.notice}>{text.offline} <Telephone />.</p> : <>
+        {hoursChanged && !error && <p className={styles.notice} role="status">{text.newHours}</p>}
+        {contacts && availability==='error' && <p className={styles.notice} role="alert">
+          {text.stale} <button type="button" className="text-link" onClick={()=>setReload(n=>n+1)}>{text.retry}</button>
+        </p>}
         {error && <p id="booking-error" ref={notice} className={styles.notice} role="alert" tabIndex={-1}>
           {typeof error === 'string' ? text.errors[error] : text.noSeats(error.time)}
         </p>}
@@ -351,9 +411,9 @@ export default function ReservationRequest() {
               {!date && today ? text.missingDate
                 : date && date < today ? text.pastDate
                 : date && date>lastDay ? text.lastDate(longDate.format(dayOf(lastDay)))
-                : date && availability==='ready' && closed(date) ? text.closedDay
-                : availability === 'loading' ? text.loading
                 : availability === 'error' ? <>{text.loadFailed} <button type="button" onClick={() => changeDay(date, true)}>{text.retry}</button></>
+                : availability === 'loading' || outdated ? text.loading
+                : date && closed(date) ? text.closedDay
                 : !available(period) ? <>{text.noTimes(peopleLabel)} {nextOpening(nextDay(date),hours)<=lastDay && <button type="button" onClick={() => {
                   changeDay(nextOpening(nextDay(date),hours));
                 }}>{text.nextOpening}</button>}</>
@@ -372,9 +432,9 @@ export default function ReservationRequest() {
                 {slots.filter(slot => serviceOf(slot.time) === period).map(slot => {
                   const full = slot.seats < people;
                   return <button key={slot.time} type="button" aria-pressed={time === slot.time} disabled={full}
-                    onClick={() => { setService(period); setTime(slot.time); setError(''); }}>
+                    onClick={() => { setService(period); setTime(slot.time); setError(''); setHoursChanged(false); }}>
                     <strong>{slot.time}</strong>
-                    <span>{full ? text.full : text.tables(slot.tables)}</span>
+                    <span>{full ? text.full : text.freeTables(slot.tables)}</span>
                   </button>;
                 })}
               </div>
@@ -405,10 +465,17 @@ export default function ReservationRequest() {
                 <div className={styles.guest} key={kind}>
                   <span>{guests[kind]}</span>
                   <button type="button" aria-label={`${text.decrease} ${guests[kind].toLowerCase()}`}
-                    disabled={group[kind] <= (kind === 'adults' ? 1 : 0)} onClick={() => changeGroup(kind, -1)}>−</button>
-                  <output aria-label={guests[kind]}>{group[kind]}</output>
+                    disabled={group[kind] <= (kind === 'adults' ? 1 : 0)} onClick={() => changeGroup(kind, group[kind]-1)}>−</button>
+                  <input aria-label={guests[kind]} inputMode="numeric" type="number" min={kind==='adults'?1:0}
+                    max={48-people+group[kind]} value={emptyField===kind?'':group[kind]}
+                    onFocus={event=>event.target.select()} onBlur={()=>setEmptyField(undefined)}
+                    onChange={event=>{
+                      const raw=event.target.value;
+                      setEmptyField(raw ? undefined : kind);
+                      if (/^\d+$/.test(raw)) changeGroup(kind, Number(raw));
+                    }}/>
                   <button type="button" aria-label={`${text.increase} ${guests[kind].toLowerCase()}`}
-                    disabled={people >= 48} onClick={() => changeGroup(kind, 1)}>+</button>
+                    disabled={people >= 48} onClick={() => changeGroup(kind, group[kind]+1)}>+</button>
                 </div>
               ))}
               <label className={styles.chair}>
@@ -423,7 +490,12 @@ export default function ReservationRequest() {
               </div>}
               <div aria-live="polite">{summary}</div>
               {/* Distinct keys prevent the Continue click from submitting the newly visible form. */}
-              {contacts ? <button key="send" className={styles.primary} type="submit" form="furna-contacts" disabled={sending}>
+              {people>4 && <div className={styles.arrangement} role="status">
+                {!selectedSlot || selectedSlot.seats===selectedSlot.tables*4 ?
+                  <><span aria-hidden="true">{Array.from({length:standardTables},(_,i)=><i key={i}/>)}</span>
+                    {text.arrangement(standardTables)}</> : text.arrangeWithTeam}
+              </div>}
+              {contacts ? <button key="send" className={styles.primary} type="submit" form="furna-contacts" disabled={sending || !canChoose || !hasTime}>
                 {sending ? text.sending : text.submit}
               </button> : <button key="continue" className={styles.primary} type="button" disabled={!canChoose || !hasTime}
                 onClick={() => setContacts(true)}>{time ? text.continue : text.chooseTime}</button>}

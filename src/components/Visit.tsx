@@ -9,23 +9,18 @@ import { Icon } from './Icons';
 import Telephone from './Telephone';
 import { Island } from './Engravings';
 import { useLanguage } from './Language';
+import OpeningHours from './OpeningHours';
 
 const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Furna Restaurante e Esplanada, ' + restaurant.address + ', Pico, Açores');
 
 export function VisitStrip() {
-  const hours=usePublicHours();
   const { english } = useLanguage();
   return <aside className="visit-strip" aria-label={english ? 'Plan your visit' : 'Informações para a visita'}>
-    <div className="furna-width">
+    <div className="furna-width visit-links">
       <a href={maps} target="_blank" rel="noreferrer">
         <Icon name="pin" size={30}/><span><strong>{english ? 'Get directions' : 'Como chegar'} ↗</strong>Ladeira de Santo António, Pico</span>
       </a>
-      <a href="#contactos">
-        <Icon name="clock" size={30}/><span><strong>{hours ? daysOpen(hours, english) : english ? 'Opening hours' : 'Horário'}</strong>
-          {hours ? <>{hours.lunchStart} – {hours.lunchEnd} &nbsp; · &nbsp; {hours.dinnerStart} – {hours.dinnerEnd}</>
-            : hours===null ? (english ? 'Call to check opening hours' : 'Confirmar por telefone')
-              : (english ? 'Checking opening hours…' : 'A consultar horários…')}</span>
-      </a>
+      <OpeningHours/>
       <Telephone variant="visit"/>
     </div>
   </aside>;
