@@ -1,22 +1,16 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import Image from 'next/image';
+import Brand from './Brand';
 import { Icon } from './Icons';
 import Telephone from './Telephone';
-
-export function Brand({ href }: { href: string }) {
-  return <a className="word-logo" href={href} aria-label="Furna — Início">
-    <Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100} priority/>
-  </a>;
-}
 
 export default function VisitorNav({ booking = false }: { booking?: boolean }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const root = booking ? '../' : '';
   const close = () => setOpen(false);
-  return <header className={`visitor-head ${booking ? 'on-paper' : ''} ${open ? 'is-open' : ''}`}
+  return <header className={`visitor-head ${booking ? 'solid' : ''} ${open ? 'is-open' : ''}`}
     onKeyDown={event => { if (event.key === 'Escape') { close(); toggle.current?.focus(); } }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
     onClick={event => { if ((event.target as Element).closest('a')) close(); }}>

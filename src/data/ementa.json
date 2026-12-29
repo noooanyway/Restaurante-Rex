@@ -1,52 +1,176 @@
 [
   {
+    "id": "couvert",
     "category": "Couvert",
     "dishes": [
-      {"name": "Coscorão", "ingredients": "Queijo de São Jorge · Algas", "price": "5 €"},
-      {"name": "Prato de queijo", "ingredients": "", "price": "4 €"},
-      {"name": "Cesta de pão", "ingredients": "Noisette · Doce", "price": "3,50 €"}
+      {
+        "name": "Coscorão",
+        "nameEn": "Coscorão (fried pastry)",
+        "ingredients": "Queijo de São Jorge · Algas",
+        "ingredientsEn": "São Jorge cheese · Seaweed",
+        "price": "5 €"
+      },
+      {
+        "name": "Prato de queijo",
+        "nameEn": "Cheese plate",
+        "ingredients": "",
+        "price": "4 €"
+      },
+      {
+        "name": "Cesta de pão",
+        "nameEn": "Bread basket",
+        "ingredients": "Noisette · Doce",
+        "ingredientsEn": "Brown butter · Jam",
+        "price": "3,50 €"
+      }
     ]
   },
   {
+    "id": "entradas",
     "category": "Entradas",
+    "categoryEn": "Starters",
     "dishes": [
-      {"name": "Flatbread", "ingredients": "Peixe curado · Abóbora · Aioli", "price": "10 €"},
-      {"name": "Hambúrguer de picanha", "ingredients": "Alho fermentado · Pickles", "price": "7 €"},
-      {"name": "Morcela", "ingredients": "Laranja fermentada · Chocolate negro", "price": "10 €"},
-      {"name": "Cachorro de lula", "ingredients": "Tzatziki · Pimenta da terra", "price": "12 €"},
-      {"name": "Tataki de vaca", "ingredients": "Ponzu · Miso · Ervilha", "price": "13 €"}
+      {
+        "name": "Flatbread",
+        "ingredients": "Peixe curado · Abóbora · Aioli",
+        "ingredientsEn": "Cured fish · Pumpkin · Aioli",
+        "price": "10 €"
+      },
+      {
+        "name": "Hambúrguer de picanha",
+        "nameEn": "Picanha burger",
+        "ingredients": "Alho fermentado · Pickles",
+        "ingredientsEn": "Fermented garlic · Pickles",
+        "price": "7 €"
+      },
+      {
+        "name": "Morcela",
+        "nameEn": "Black pudding",
+        "ingredients": "Laranja fermentada · Chocolate negro",
+        "ingredientsEn": "Fermented orange · Dark chocolate",
+        "price": "10 €"
+      },
+      {
+        "name": "Cachorro de lula",
+        "nameEn": "Squid hot dog",
+        "ingredients": "Tzatziki · Pimenta da terra",
+        "ingredientsEn": "Tzatziki · Azorean red pepper",
+        "price": "12 €"
+      },
+      {
+        "name": "Tataki de vaca",
+        "nameEn": "Beef tataki",
+        "ingredients": "Ponzu · Miso · Ervilha",
+        "ingredientsEn": "Ponzu · Miso · Peas",
+        "price": "13 €"
+      }
     ]
   },
   {
+    "id": "vegetariano",
     "category": "Vegetariano",
+    "categoryEn": "Vegetarian",
     "dishes": [
-      {"name": "Gnocchi de abóbora", "ingredients": "Cebola fermentada · Amêndoa", "price": "14 €"},
-      {"name": "Couve-flor", "ingredients": "Couve assada · Cebola caramelizada", "price": "13 €"}
+      {
+        "name": "Gnocchi de abóbora",
+        "nameEn": "Pumpkin gnocchi",
+        "ingredients": "Cebola fermentada · Amêndoa",
+        "ingredientsEn": "Fermented onion · Almond",
+        "price": "14 €"
+      },
+      {
+        "name": "Couve-flor",
+        "nameEn": "Cauliflower",
+        "ingredients": "Couve assada · Cebola caramelizada",
+        "ingredientsEn": "Roasted cabbage · Caramelised onion",
+        "price": "13 €"
+      }
     ]
   },
   {
+    "id": "peixe",
     "category": "Peixe",
+    "categoryEn": "Fish",
     "dishes": [
-      {"name": "Peixe do dia", "ingredients": "Arroz do mar · Salada verde", "price": "35 €"},
-      {"name": "Lula dos Açores", "ingredients": "Balchão · Milho tostado", "price": "22 €"},
-      {"name": "Peixe do dia", "ingredients": "Couve-flor · Sésamo e ervas", "price": "Sob consulta"}
+      {
+        "name": "Peixe do dia",
+        "nameEn": "Fish of the day",
+        "ingredients": "Arroz do mar · Salada verde",
+        "ingredientsEn": "Seafood rice · Green salad",
+        "price": "35 €"
+      },
+      {
+        "name": "Lula dos Açores",
+        "nameEn": "Azorean squid",
+        "ingredients": "Balchão · Milho tostado",
+        "ingredientsEn": "Balchão · Toasted corn",
+        "price": "22 €"
+      },
+      {
+        "name": "Peixe do dia",
+        "nameEn": "Fish of the day",
+        "ingredients": "Couve-flor · Sésamo e ervas",
+        "ingredientsEn": "Cauliflower · Sesame and herbs",
+        "price": "Sob consulta",
+        "priceEn": "Price on request"
+      }
     ]
   },
   {
+    "id": "carne",
     "category": "Carne",
+    "categoryEn": "Meat",
     "dishes": [
-      {"name": "Arroz de forno", "ingredients": "Ossobuco · Salada verde", "price": "28 €"},
-      {"name": "Picanha", "ingredients": "", "price": "53 €/kg"},
-      {"name": "T-bone", "ingredients": "", "price": "45 €/kg"},
-      {"name": "Presa de porco preto", "ingredients": "Abóbora · Cacau e sementes", "price": "25 €"}
+      {
+        "name": "Arroz de forno",
+        "nameEn": "Oven-baked rice",
+        "ingredients": "Ossobuco · Salada verde",
+        "ingredientsEn": "Ossobuco · Green salad",
+        "price": "28 €"
+      },
+      {
+        "name": "Picanha",
+        "ingredients": "",
+        "price": "53 €/kg"
+      },
+      {
+        "name": "T-bone",
+        "ingredients": "",
+        "price": "45 €/kg"
+      },
+      {
+        "name": "Presa de porco preto",
+        "nameEn": "Iberian black pork presa",
+        "ingredients": "Abóbora · Cacau e sementes",
+        "ingredientsEn": "Pumpkin · Cocoa and seeds",
+        "price": "25 €"
+      }
     ]
   },
   {
+    "id": "sobremesas",
     "category": "Sobremesas",
+    "categoryEn": "Desserts",
     "dishes": [
-      {"name": "Paris-Brest", "ingredients": "Creme de queijo de São Jorge · Praliné de noz", "price": "8 €"},
-      {"name": "Bola de Berlim", "ingredients": "", "price": "6 €"},
-      {"name": "Mousse de chocolate", "ingredients": "Azeite · Algas", "price": "5 €"}
+      {
+        "name": "Paris-Brest",
+        "ingredients": "Creme de queijo de São Jorge · Praliné de noz",
+        "ingredientsEn": "São Jorge cheese cream · Walnut praline",
+        "price": "8 €"
+      },
+      {
+        "name": "Bola de Berlim",
+        "nameEn": "Berlin doughnut",
+        "ingredients": "",
+        "price": "6 €"
+      },
+      {
+        "name": "Mousse de chocolate",
+        "nameEn": "Chocolate mousse",
+        "ingredients": "Azeite · Algas",
+        "ingredientsEn": "Olive oil · Seaweed",
+        "price": "5 €"
+      }
     ]
   }
 ]

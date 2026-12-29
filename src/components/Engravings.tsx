@@ -16,7 +16,7 @@ export function Sardine() {
 export function Island() {
   return <svg className="island" viewBox="0 0 490 244" fill="none" stroke="currentColor" strokeWidth="1.7"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="322" cy="85" r="41" fill="currentColor" stroke="none" opacity=".16"/>
+    <circle cx="322" cy="85" r="41" fill="#be995a" stroke="none" opacity=".88"/>
     <path d="M282 94a41 41 0 1 1 70 19M284 101l36 2m-35-7 18 1m-6 13h63m-16 4h29m-22-10h28"/>
     <path d="M24 157l27-11 10 2 13-6 13-2 11-7 13-5 14-10 19-9 12-9 20-10 18-16 14-15 11-2 7-13 7-1 6 16 9 3 7 9 18 16 8 4 19 18 17 10 7 1 16 10 14 6 12 9 22 4 22 11 28 4"/>
     <path d="M69 153l27-9 19-9 12-9 47-22 36-39 4-1-9 17-18 19-23 17-7 10-22 14m-23 4 33-20 18-8m35-5 20-41 6-6-3 26-8 19-5 18m22-59 2 16 10 17 2 10 16 16m-20-61 9 16 14 11 8 11 22 13 10 10m-47-47 28 31 32 18 12 11"/>

@@ -2,62 +2,88 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { menu } from '@/data/restaurant';
-import Telephone from './Telephone';
+import { menu, menuEn } from '@/data/restaurant';
+import { Island, Sardine } from './Engravings';
 import { Icon } from './Icons';
+import Telephone from './Telephone';
+import './menu.css';
 
-const categories = ['Tudo', ...menu.map(section => section.category)];
-const fragment = (category: string) => category === 'Tudo' ? '#ementa' : '#ementa-' + category.toLowerCase();
+const fragment = (id: string) => id ? '#ementa-' + id : '#ementa';
 
 export default function Menu() {
-  const [active, setActive] = useState('Tudo');
+  const [active, setActive] = useState('');
+  const [english, setEnglish] = useState(false);
+  const sections = english ? menuEn : menu;
+  const title = english ? 'The menu' : 'A ementa';
+  const all = english ? 'All' : 'Tudo';
+  const pdf = english ? 'menu-furna-en.pdf' : 'ementa-furna.pdf';
+
   useEffect(() => {
     function applyHash() {
-      const category = categories.find(c => fragment(c) === location.hash);
-      if (!category) return;
-      setActive(category);
-      if (category !== 'Tudo') document.getElementById('ementa')?.scrollIntoView();
+      const section = menu.find(item => fragment(item.id) === location.hash);
+      if (section) {
+        setActive(section.id);
+        document.getElementById('ementa')?.scrollIntoView();
+      } else if (location.hash === '#ementa') {
+        setActive('');
+      }
     }
     applyHash();
     window.addEventListener('hashchange', applyHash);
     return () => window.removeEventListener('hashchange', applyHash);
   }, []);
-  function choose(category: string) {
-    setActive(category);
-    window.history.replaceState(window.history.state, '', fragment(category));
+
+  function choose(id: string) {
+    setActive(id);
+    window.history.replaceState(window.history.state, '', fragment(id));
   }
-  return <section id="ementa" className="food-menu furna-width" aria-labelledby="menu-title">
+
+  return <section id="ementa" lang={english ? 'en' : 'pt-PT'} className="food-menu furna-width" aria-labelledby="menu-title">
     <header className="menu-masthead">
-      <Image src="/Restaurante-Rex/images/furna.png" alt="" width={120} height={120}/>
-      <div>
-        <p className="menu-kicker">Santo António · Ilha do Pico</p>
-        <h2 id="menu-title">A ementa</h2>
-        <p className="menu-intro">Cozinha portuguesa, com sabores da ilha e do Atlântico.</p>
+      <div className="menu-heading">
+        <Sardine/>
+        <h2 id="menu-title">{title}</h2>
       </div>
-      <span className="menu-count">{menu.reduce((count, section) => count + section.dishes.length, 0)} propostas<br/>para a mesa</span>
+      <div className="menu-languages" role="group" aria-label={english ? 'Menu language' : 'Idioma da ementa'}>
+        <button type="button" lang="pt-PT" aria-label="Português" aria-pressed={!english} onClick={() => setEnglish(false)}>PT</button>
+        <span aria-hidden="true">/</span>
+        <button type="button" lang="en" aria-label="English" aria-pressed={english} onClick={() => setEnglish(true)}>EN</button>
+      </div>
+      <div className="menu-actions">
+        <a href={'/Restaurante-Rex/' + pdf} download aria-label={english ? 'Download menu PDF' : 'Descarregar ementa em PDF'}>
+          <Icon name="download" size={18}/>PDF
+        </a>
+        <button type="button" onClick={() => window.print()} aria-label={english ? 'Print menu' : 'Imprimir ementa'}>
+          <Icon name="print" size={19}/><span>{english ? 'Print' : 'Imprimir'}</span>
+        </button>
+      </div>
     </header>
-    <p className="print-only menu-print-line">Furna · Restaurante e Esplanada · Santo António, Pico</p>
-    <div className="categories" role="group" aria-label="Filtrar ementa">
-      {categories.map(category => <button key={category}
-        aria-pressed={active === category} onClick={() => choose(category)}>{category}</button>)}
+    <div className="categories" role="group" aria-label={english ? 'Filter menu' : 'Filtrar ementa'}>
+      {[{id:'', category:all}, ...sections].map(({id,category}) => <button key={id} type="button"
+        aria-pressed={active === id} onClick={() => choose(id)}>{category}</button>)}
     </div>
-    <p className="sr-only" role="status">{active === 'Tudo' ? 'Ementa completa' : active}</p>
-    <div className={active === 'Tudo' ? 'courses' : 'single-course'}>
-      {menu.map(section => <section key={section.category}
-        className={active !== 'Tudo' && active !== section.category ? 'filtered-out' : undefined}>
+    <p className="sr-only" role="status">{sections.find(item => item.id === active)?.category ?? title}</p>
+    <header className="paper-heading">
+      <span>{title}</span>
+      <Image src="/Restaurante-Rex/images/furna-logo-escuro.png" width={803} height={661} alt="Furna · Restaurante e Esplanada" loading="eager"/>
+      <span>Santo António · Pico</span>
+    </header>
+    <div className={active ? 'courses single-course' : 'courses'}>
+      {sections.map(section => <section key={section.id}
+        className={active && active !== section.id ? 'filtered-out' : undefined}>
         <h3>{section.category}</h3>
-        <ul>{section.dishes.map((dish, i) => <li key={i}>
-          <div><h4>{dish.name}</h4>{dish.price && <strong>{dish.price}</strong>}</div>
-          {dish.ingredients && <p>{dish.ingredients.replaceAll(' | ', ' · ')}</p>}
+        <ul>{section.dishes.map(dish => <li key={dish.name + dish.ingredients}>
+          <div><h4>{dish.name}</h4><span className="leader"/><strong>{dish.price}</strong></div>
+          {dish.ingredients && <p>{dish.ingredients}</p>}
         </li>)}</ul>
       </section>)}
     </div>
-    <div className="menu-notes">
-      <p className="menu-disclaimer">Para informações sobre alergénios ou preços sob consulta, fale com a equipa ou ligue <Telephone/>.</p>
-      <div className="menu-actions">
-        <a href="/Restaurante-Rex/ementa-furna.pdf" download><Icon name="download" size={18}/>Descarregar PDF</a>
-        <button type="button" onClick={() => window.print()}><Icon name="print" size={18}/>Imprimir ementa</button>
-      </div>
-    </div>
+    <footer className="menu-notes">
+      <Island/>
+      <p>{english
+        ? 'For allergen information, please speak to our staff before ordering.'
+        : 'Para informações sobre alergénios, fale com a equipa antes de pedir.'}</p>
+      <p className="menu-phone"><Telephone english={english}/></p>
+    </footer>
   </section>;
 }

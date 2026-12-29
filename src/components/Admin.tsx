@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import Image from 'next/image';
+import Brand from './Brand';
 import { Icon } from './Icons';
 import { Island } from './Engravings';
 import StaffIcon from './StaffIcon';
@@ -165,7 +165,7 @@ export default function Admin() {
   return <main className="admin-page staff-login">
     <section className="login-card">
       <div className="login-art">
-        <a className="staff-brand" href="../"><Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100}/></a>
+        <Brand layout="staff" href="../"/>
         <Island/>
         <p>Santo António · Pico, Açores</p>
       </div>
@@ -369,7 +369,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   const title = view === 'service' && date===today() ? 'Serviço de hoje' : views[view];
   return <main className="admin-page staff">
     <aside className="staff-sidebar">
-      <a className="staff-brand" href="../" aria-label="Furna, voltar ao site"><Image src="/Restaurante-Rex/images/furna.png" alt="" width={100} height={100}/></a>
+      <Brand layout="staff" href="../"/>
       {menu}
     </aside>
     <div className="staff-main">

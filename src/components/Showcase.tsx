@@ -49,8 +49,8 @@ export function Hero() {
         <h1 id="restaurant-name">Furna</h1>
         <p className="tagline">Restaurante e Esplanada</p>
         <div className="intro-actions">
-          <a className="furna-btn" href="#ementa"><Icon name="menu"/>Ver ementa</a>
-          <a className="furna-btn outlined" href="./reservas/"><Icon name="calendar"/>Reservar mesa</a>
+          <a className="furna-btn" href="#ementa">Ver ementa<Icon name="arrow" size={18}/></a>
+          <a className="furna-btn outlined" href="./reservas/">Reservar mesa</a>
         </div>
       </div>
       <div className="show-controls">

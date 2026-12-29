@@ -8,4 +8,17 @@ export const photos = {
   sea: { src: '/Restaurante-Rex/images/mar.webp', alt: 'Pormenor de sardinhas prateadas num mercado', author: 'Romeio Paul', url: 'https://unsplash.com/photos/a-pile-of-fish-7CDmNCJdcc8' },
 };
 export type Dish = { name: string; ingredients: string; price: string };
-export const menu: { category: string; dishes: Dish[] }[] = carta;
+type BilingualDish = Dish & { nameEn?: string; ingredientsEn?: string; priceEn?: string };
+type Section<T = Dish> = { id: string; category: string; dishes: T[] };
+const source: (Section<BilingualDish> & { categoryEn?: string })[] = carta;
+
+export const menu: Section[] = source;
+export const menuEn: Section[] = source.map(section => ({
+  id: section.id,
+  category: section.categoryEn ?? section.category,
+  dishes: section.dishes.map(dish => ({
+    name: dish.nameEn ?? dish.name,
+    ingredients: dish.ingredientsEn ?? dish.ingredients,
+    price: dish.priceEn ?? dish.price,
+  })),
+}));

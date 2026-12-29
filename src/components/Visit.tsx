@@ -4,7 +4,7 @@ import { usePublicHours } from './usePublicHours';
 import { daysOpen } from '@/data/serviceHours';
 import { photos, restaurant } from '@/data/restaurant';
 import PaletteSelector from './PaletteSelector';
-import { Brand } from './VisitorNav';
+import Brand from './Brand';
 import { Icon } from './Icons';
 import Telephone from './Telephone';
 
@@ -32,7 +32,7 @@ export function VisitorFooter({ booking = false }: { booking?: boolean }) {
   return <footer className="furna-footer" id="contactos">
     <div className="furna-width">
       <div className="footer-info">
-        <div><Brand href={booking ? '../#inicio' : '#inicio'}/><p>Restaurante e Esplanada</p></div>
+        <Brand layout="footer" href={booking ? '../#inicio' : '#inicio'}/>
         <div><h2>Contactos</h2><Telephone variant="footer"/>
           <a href={'mailto:' + restaurant.email}>{restaurant.email}</a></div>
         <div><h2>Morada</h2><address>Ladeira de Santo António<br/>9940-207 Santo António, Pico</address>
