@@ -21,6 +21,13 @@
 .access-code { background:var(--acid); padding:14px; text-align:center; font-size:2rem; font-weight:650; letter-spacing:.1em; line-height:1.2; border-radius:12px }
 .access-help { padding-block:12px }
 .access-help p { margin:8px 0 22px; color:var(--muted) }
+.account-access { margin-bottom:24px }
+.team-person { display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr); border-top:1px solid var(--line); padding-top:19px }
+.team-person h3,.staff-person,.session-identity,.device-entry strong { overflow-wrap:anywhere }
+.team-person small { color:var(--muted) }
+.access-copy input,.account-access label { min-width:0 }
+.account-access .staff-actions { flex-wrap:wrap }
+.account-access select { width:100% }
 @media (max-width:1080px) {
  .access-grid { grid-template-columns:minmax(0,1fr) }
 }

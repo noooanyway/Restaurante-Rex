@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Call } from './staff';
 
-export type Login = { session:string; expiresIn:number; idleSeconds:number; name?:string };
+export type Login = { role:'admin'|'owner'|'manager'; session:string; expiresIn:number; idleSeconds:number; name?:string };
 export type Shift = Login & { started:number; idleRemaining?:number; temporary?:boolean };
 export type EndReason = 'exit'|'idle'|'limit'|'ended';
 type Check = {remaining:number;idleRemaining:number};

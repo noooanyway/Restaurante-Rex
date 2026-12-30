@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { message, timeZone, type Call } from './staff';
 import StaffIcon from './StaffIcon';
 
-type Role = 'owner'|'manager';
-type User = {role:Role;name:string;last_login:number|null};
+type Role = 'admin'|'owner'|'manager';
+type User = {id:string;role:Role;name:string;last_login:number|null};
 type Session = {
-  id:string;role:Role;device:string;started_at:number;expires_at:number;
+  id:string;userId:string;role:Role;device:string;started_at:number;expires_at:number;
   last_activity:number;seen_at:number;current:boolean;
 };
 type Status = {users:User[];sessions:Session[];now:number};
@@ -69,11 +69,11 @@ export default function SessionList({call,version,account}:{call:Call;version:nu
     {error ? <p className="admin-alert" role="alert">Não foi possível atualizar as sessões. {error}</p>
       : !status ? <p role="status">A consultar sessões…</p>
       : status.users.map(person=>{
-        const rows = status.sessions.filter(row=>row.role===person.role);
-        return <div className="session-person" key={person.role}>
+        const rows = status.sessions.filter(row=>row.userId===person.id);
+        return <div className="session-person" key={person.id}>
           <div className="session-identity">
             <h3>{person.name}</h3>
-            <small>{person.role==='manager'?'Gestor · ':''}{person.last_login?'Última entrada '+time(person.last_login,true):'Ainda sem entradas'}</small>
+            <small>{person.role==='manager'?'Funcionário · ':person.role==='owner'?'Proprietário · ':''}{person.last_login?'Última entrada '+time(person.last_login,true):'Ainda sem entradas'}</small>
           </div>
           <div className="session-devices">
             {!rows.length && <span className="session-state">Sem sessão aberta</span>}

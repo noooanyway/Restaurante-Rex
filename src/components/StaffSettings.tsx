@@ -12,7 +12,7 @@ type EmailCheck = {
   test: null | { state: string; created_at: number; sent_at: number | null; last_error: string | null };
 };
 
-function EmailSettings({call, version, refresh}: {call: Call; version: number; refresh: () => Promise<void>}) {
+function EmailSettings({technical, call, version, refresh}: {technical:boolean; call: Call; version: number; refresh: () => Promise<void>}) {
   const [data, setData] = useState<EmailCheck>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -55,7 +55,8 @@ function EmailSettings({call, version, refresh}: {call: Call; version: number; r
 
   return <section className="staff-email" aria-labelledby="email-title">
     <h2 id="email-title">Emails automáticos</h2>
-    <p>O teste segue o mesmo percurso que os avisos de reserva. Só envia uma mensagem para <strong>furna.restaurante00@gmail.com</strong> e não ocupa uma mesa.</p>
+    {technical ? <p>O teste segue o mesmo percurso que os avisos de reserva. Só envia uma mensagem para <strong>furna.restaurante00@gmail.com</strong> e não ocupa uma mesa.</p>
+      : <p>Aqui podes acompanhar o último teste de envio. Para iniciar outro, pede ao administrador técnico.</p>}
     <div className="staff-result" aria-live="polite">
       {data && !data.enabled && <p className="admin-alert">Os envios estão desativados na Cloudflare.</p>}
       {data && !test && <p>Ainda não há registo de testes.</p>}
@@ -67,9 +68,9 @@ function EmailSettings({call, version, refresh}: {call: Call; version: number; r
       </div>}
       {(sendError || error) && <p role="alert" className="admin-alert">{sendError || error}</p>}
     </div>
-    <button type="button" disabled={!data?.enabled || sending || pending} onClick={sendTest}>
+    {technical && <button type="button" disabled={!data?.enabled || sending || pending} onClick={sendTest}>
       {sending ? 'A pedir o teste…' : pending ? 'Teste em curso…' : 'Enviar email de teste'}
-    </button>
+    </button>}
     <div className="staff-group">
       <h3>Quem recebe os avisos com o Gmail ativo?</h3>
       <p>Quando chega um pedido pelo site, a Furna recebe um aviso e o cliente recebe um comprovativo do pedido. A mesa fica pendente até à aprovação.</p>
@@ -79,7 +80,7 @@ function EmailSettings({call, version, refresh}: {call: Call; version: number; r
 }
 
 
-export function StaffEmails({snapshot,open,call,version,refresh}: {
+export function StaffEmails({technical,snapshot,open,call,version,refresh}: {technical:boolean;
   snapshot: Snapshot; open:(id:string)=>void; call:Call; version:number; refresh:()=>Promise<void>;
 }) {
   const failures = snapshot.deliveryFailures?.filter(f=>f.event !== 'test') || [];
@@ -93,7 +94,7 @@ export function StaffEmails({snapshot,open,call,version,refresh}: {
         <button className="staff-text" onClick={()=>open(f.reservation_id)}>Ver reserva</button>
       </li>)}</ul>
     </section>}
-    <EmailSettings call={call} version={version} refresh={refresh}/>
+    <EmailSettings technical={technical} call={call} version={version} refresh={refresh}/>
   </>;
 }
 

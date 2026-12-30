@@ -112,13 +112,13 @@ try {
   await call(null,'passkey/login',{response:phone.assertion(once)},400);
   const login = {response:phone.assertion(await challenge())};
   const signedIn = await call(null,'passkey/login',login);
-  assert.equal(signedIn.role,'owner');
+  assert.equal(signedIn.role,'admin');
   assert.equal(signedIn.expiresIn,28800);
   assert.equal(signedIn.idleSeconds,1800);
-  assert.equal((await check(signedIn.session)).role,'owner');
+  assert.equal((await check(signedIn.session)).role,'admin');
   await call(null,'passkey/login',login,400);
 
-  const {token,access} = await call(owner,'access/invite',{name:'Gestor de teste'},201);
+  const {token,access} = await call(owner,'access/invite',{name:'Funcionário de teste',role:'manager'},201);
   const staff = device((await call(null,'passkey/register-options',{token})).options);
   const {verification} = await call(null,'passkey/register',{response:staff.registration()});
   await call(owner,'access/approve',{id:access.id,verification});
@@ -133,7 +133,7 @@ try {
   await call(manager.session,'owner-key/register',registration,403);
   await call(manager.session,'owner-key/revoke',factors(),403);
   const again = await call(null,'passkey/login',{response:phone.assertion(await challenge())});
-  assert.equal(again.role,'owner');
+  assert.equal(again.role,'admin');
   const outstanding = phone.assertion(await challenge());
   assert.deepEqual(await call(owner,'owner-key/revoke',factors()),{active:false});
   await call(null,'passkey/login',{response:outstanding},denied);
@@ -145,9 +145,56 @@ try {
   const next = device((await call(recovery,'owner-key/options',factors())).options);
   await call(recovery,'owner-key/register',{response:next.registration()});
   await call(null,'passkey/login',{response:phone.assertion(await challenge())},denied);
-  assert.equal((await call(null,'passkey/login',{response:next.assertion(await challenge())})).role,'owner');
+  assert.equal((await call(null,'passkey/login',{response:next.assertion(await challenge())})).role,'admin');
   assert.equal((await call(null,'passkey/login',{response:staff.assertion(await challenge())})).role,'manager');
-  console.log('PASS: chave do proprietário, dois fatores, sessões, gestor, desafios e revogação.');
+  // A distinct owner can invite multiple people without inheriting technical access.
+  const invite = async (by,name,role) => {
+    const {token,access} = await call(by,'access/invite',{name,role},201);
+    const opts = await call(null,'passkey/register-options',{token});
+    assert.equal(opts.role,role);
+    const key = device(opts.options);
+    const {verification} = await call(null,'passkey/register',{response:key.registration()});
+    const early = await challenge();
+    await call(by,'access/approve',{id:access.id,verification});
+    await call(null,'passkey/login',{response:key.assertion(early)},401);
+    const entry = await call(null,'passkey/login',{response:key.assertion(await challenge())});
+    assert.equal(entry.role,role);
+    assert.equal((await check(entry.session)).name,name);
+    return {...entry,id:access.id,key};
+  };
+  await call(recovery,'access/invite',{name:'X',role:'admin'},400);
+  const proprietor = await invite(recovery,'Proprietário de teste','owner');
+  const p = proprietor.session;
+  await call(recovery,'access/invite',{name:'Segundo',role:'owner'},409);
+  await call(p,'access/invite',{name:'Outro',role:'owner'},403);
+  await call(p,'access/revoke',{id:proprietor.id,state:'active'},409);
+  await call(p,'owner-key',undefined,403);
+  await call(p,'owner-key/revoke',factors(),403);
+  await call(p,'email-queue-test',{},403);
+  await call(p,'settings');
+  await call(p,'tables',{seats:4},201);
+  const a = await invite(p,'Ana','manager');
+  const b = await invite(p,'João','manager');
+  await call(b.session,'settings',undefined,403);
+  await call(a.session,'access/invite',{name:'Extra',role:'manager'},403);
+  const team = (await call(p,'access')).accesses;
+  assert.equal(team.length,3);
+  assert(team.every(person=>person.role==='manager' && !person.credential_id && !person.public_key));
+  const all = await call(recovery,'sessions');
+  const mine = await call(p,'sessions');
+  assert(!mine.users.some(user=>user.role==='admin'));
+  assert(!mine.sessions.some(session=>session.userId==='admin'));
+  await call(p,'sessions/end',{id:all.sessions.find(s=>s.current).id},404);
+  await call(p,'sessions/end',{id:mine.sessions.find(s=>s.userId===a.id).id});
+  await check(a.session,401);
+  await check(b.session);
+  await call(p,'access/revoke',{id:b.id,state:'active'});
+  await check(b.session,401);
+  await call(recovery,'access/revoke',{id:proprietor.id,state:'active'});
+  await check(p,401);
+  await check(recovery);
+  await call(null,'passkey/login',{response:proprietor.key.assertion(await challenge())},denied);
+  console.log('PASS: administrador, proprietário, vários funcionários, convites, sessões isoladas e revogação.');
 } finally {
   db.close();
 }

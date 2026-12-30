@@ -85,7 +85,7 @@ export default function Admin() {
           const started = Date.now();
           const data = await request('/admin/session/check','POST',{activityAge:null},token,()=>{denied=true;});
           if (cancelled) return;
-          if (!['owner','manager'].includes(data.role) || (data.role==='manager' && !data.name) ||
+          if (!['admin','owner','manager'].includes(data.role) || (data.role!=='admin' && !data.name) ||
               !Number.isFinite(data.remaining) || !Number.isFinite(data.idleRemaining) ||
               !Number.isFinite(data.idleSeconds)) throw Error('Sessão inválida.');
           if (Math.min(data.remaining,data.idleRemaining)*1000<=Date.now()-started) {
@@ -93,7 +93,7 @@ export default function Admin() {
             throw Error('Sessão expirada.');
           }
           current.current = token;
-          setShift({session:token,started,name:data.role==='manager'?data.name:undefined,
+          setShift({session:token,started,role:data.role,name:data.name ?? undefined,
             expiresIn:data.remaining,idleSeconds:data.idleSeconds,idleRemaining:data.idleRemaining});
         }
         setRecovery('done');
@@ -202,7 +202,7 @@ export default function Admin() {
         {!invitation && <>
           <button type="button" className="staff-outline switch-login" disabled={busy}
             onClick={()=>{setUseCode(!useCode);setError('');}}>
-            <StaffIcon name={useCode?'device':'access'} size={18}/>{useCode?'Usar o dispositivo':'Proprietário · Chave e código'}
+            <StaffIcon name={useCode?'device':'access'} size={18}/>{useCode?'Usar o dispositivo':'Administrador técnico · Chave e código'}
           </button>
           <p className="profile-hint">Podes fechar e voltar a abrir este separador. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade. Num computador partilhado, usa <strong>Sair</strong> no fim do turno.</p>
         </>}
@@ -214,7 +214,9 @@ export default function Admin() {
 }
 
 function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:EndReason)=>void}) {
-  const {session,name:manager} = sessionInfo;
+  const {session,role,name} = sessionInfo;
+  const manager = role==='manager';
+  const technical = role==='admin';
   const [initial] = useState(()=>{
     const saved = readPage();
     const allowed = groups.filter(group=>!manager || !group.entries.includes('access'));
@@ -377,7 +379,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
       </div>)}
     </nav>
     <div className="sidebar-bottom">
-      {manager && <p className="staff-person">{manager}</p>}
+      <p className="staff-person">{name && <>{name}<br/></>}{technical?'Administrador técnico':manager?'Funcionário':'Proprietário'}</p>
       <button onClick={()=>setDialog('guide')}><StaffIcon name="help"/>Guia rápido</button>
       <button onClick={()=>logout()}><StaffIcon name="exit"/>Sair</button>
     </div>
@@ -446,8 +448,8 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
           {view==='blocks' && <ScheduleBlocks settings={snapshot.settings} key={date} call={call} onChanged={refresh} serviceDate={date} version={version}/>}
           {!manager && view==='hours' && <ServiceSettings settings={snapshot.settings} call={call} refresh={refresh}/>}
           {!manager && view==='settings' && <TableSettings tables={tables} busy={busy} save={saveTable}/>}
-          {!manager && view==='access' && <OwnerAccess call={call} version={version}/>}
-          {!manager && view==='emails' && <StaffEmails snapshot={snapshot} open={open} call={call} version={version} refresh={refresh}/>}
+          {!manager && view==='access' && <OwnerAccess technical={technical} call={call} version={version}/>}
+          {!manager && view==='emails' && <StaffEmails technical={technical} snapshot={snapshot} open={open} call={call} version={version} refresh={refresh}/>}
           {view==='service' && <button className="staff-text staff-guide-link" onClick={()=>setDialog('guide')}><StaffIcon name="help" size={18}/>Guia rápido da equipa</button>}
         </>}
       </div>
@@ -473,7 +475,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         <a className="staff-link" href="../manual-furna.pdf" target="_blank" rel="noreferrer">Abrir manual ilustrado (PDF)</a>
       </div>
     </StaffDialog>}
-    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={manager} initial={dialog==='new'?undefined:dialog} date={date} call={call} tables={tables} plan={dialog==='new'?plan:undefined}
+    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={name ?? undefined} initial={dialog==='new'?undefined:dialog} date={date} call={call} tables={tables} plan={dialog==='new'?plan:undefined}
       close={()=>setDialog(undefined)} openFloor={openFloor} saved={saved}/>}
   </main>;
 }

@@ -20,7 +20,7 @@ try {
     INSERT INTO admin_sessions VALUES('revogada',NULL,'PC',1,2,1,1);
     INSERT INTO owner_passkey VALUES(1,'dono','chave','publica',1,1);
     INSERT INTO owner_enrolments VALUES('revogada','desafio','dono','local',1);
-    INSERT INTO passkey_logins VALUES('entrada','dono',NULL,'local',1);
+    INSERT INTO passkey_logins VALUES('entrada','dono',NULL,'local',1,'[]');
     INSERT INTO staff_access(slot,id,name,state,credential_id,public_key)
     VALUES (1,'conta','Teste','active','chave','chave');
     INSERT INTO schedule_blocks(id,date,start,end,reason) VALUES('a','2030-02-02','12:00','13:00','Férias');`);

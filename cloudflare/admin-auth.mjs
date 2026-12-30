@@ -88,15 +88,15 @@ export async function adminIdentity(env, token) {
     });
     claims = verified.payload;
   } catch { return null; }
-  const owner = claims.scope==='admin';
-  if (!claims.jti || (!owner && (claims.scope!=='manager' || !claims.sub))) return null;
-  const current = await env.DB.prepare(`SELECT s.id,a.name FROM admin_sessions s
+  const technical = claims.scope==='admin';
+  if (!claims.jti || (!technical && (claims.scope!=='manager' || !claims.sub))) return null;
+  const current = await env.DB.prepare(`SELECT s.id,s.staff_id,a.name,a.role FROM admin_sessions s
     LEFT JOIN staff_access a ON s.staff_id=a.id AND a.state='active'
     WHERE s.id=? AND s.staff_id IS ? AND (s.staff_id IS NULL OR a.id IS NOT NULL)
       AND s.expires_at>unixepoch() AND s.last_activity>unixepoch()-?`)
-    .bind(claims.jti,owner ? null : claims.sub,IDLE_SECONDS).first();
+    .bind(claims.jti,technical ? null : claims.sub,IDLE_SECONDS).first();
   if (!current) return null;
-  return {role:owner?'owner':'manager',id:current.id,name:current.name};
+  return {role:technical?'admin':current.role,id:current.id,userId:current.staff_id ?? 'admin',name:current.name};
 }
 
 export async function sessionRequest(request, db, path, identity, send) {
@@ -121,23 +121,26 @@ export async function sessionRequest(request, db, path, identity, send) {
     return result ? send(200,{...result,role:identity.role,name:identity.name,...sessionLimits})
       : send(401,{error:'Sessão terminada.'});
   }
-  if (identity.role!=='owner') return send(403,{error:'Função reservada ao proprietário.'});
+  const technical = identity.role==='admin';
+  if (!technical && identity.role!=='owner') return send(403,{error:'Função reservada ao proprietário.'});
   if (request.method==='GET' && path==='/admin/sessions') {
     const [users,rows] = await db.batch([
-      db.prepare(`SELECT 'owner' AS role,'Proprietário' AS name,last_login FROM owner_login
-        UNION ALL SELECT 'manager',name,last_login FROM staff_access WHERE state='active'`),
-      db.prepare(`SELECT id,CASE WHEN staff_id IS NULL THEN 'owner' ELSE 'manager' END AS role,
+      db.prepare(`SELECT 'admin' AS id,'admin' AS role,'Administrador técnico' AS name,last_login FROM owner_login WHERE ?=1
+        UNION ALL SELECT id,role,name,last_login FROM staff_access WHERE state='active' ORDER BY role,id`).bind(Number(technical)),
+      db.prepare(`SELECT id,coalesce(staff_id,'admin') AS userId,
         device,started_at,expires_at,last_activity,seen_at FROM admin_sessions
-        WHERE ${live} ORDER BY started_at DESC,id`),
+        WHERE ${live} AND (?=1 OR staff_id IS NOT NULL) ORDER BY started_at DESC,id`).bind(Number(technical)),
     ]);
-    return send(200,{users:users.results,sessions:rows.results.map(row=>({...row,current:row.id===identity.id})),
+    const roles = new Map(users.results.map(user=>[user.id,user.role]));
+    return send(200,{users:users.results,sessions:rows.results.map(row=>({...row,role:roles.get(row.userId),current:row.id===identity.id})),
       now:Math.floor(Date.now()/1000)});
   }
   if (request.method==='POST' && path==='/admin/sessions/end') {
     const target = (await request.json().catch(()=>null))?.id;
     if (typeof target!=='string' || !target || target===identity.id)
       return send(400,{error:'Para terminar a sessão deste dispositivo, escolhe Sair.'});
-    const result = await db.prepare('DELETE FROM admin_sessions WHERE id=? AND id<>?').bind(target,identity.id).run();
+    const result = await db.prepare(`DELETE FROM admin_sessions WHERE id=? AND id<>?
+      AND (?=1 OR staff_id IS NOT NULL)`).bind(target,identity.id,Number(technical)).run();
     return result.meta.changes ? send(200,{ok:true}) : send(404,{error:'Esta sessão já não existe. Atualiza a lista.'});
   }
   return send(404,{error:'Operação desconhecida.'});

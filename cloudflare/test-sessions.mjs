@@ -61,7 +61,7 @@ try {
   idle(phone,1710);
   const prior = read(phone);
   const ownerResume = await check(owner,null);
-  assert.equal(ownerResume.role,'owner');
+  assert.equal(ownerResume.role,'admin');
   assert.equal(ownerResume.name,null);
   const poll = await check(phone,null);
   assert.equal(poll.role,'manager');

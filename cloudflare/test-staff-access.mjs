@@ -31,14 +31,14 @@ try {
   const {session:owner} = await check(200, null, '/login', {
     password:env.ADMIN_TOKEN, code:new TOTP({secret}).generate(),
   });
-  const view = async () => (await check(200, owner, '/access')).access;
+  const view = async () => (await check(200, owner, '/access')).accesses[0] ?? null;
   const register = (status, token) => check(status, null, '/passkey/register-options', {token});
   const blocks = '/blocks?date=2027-02-02';
   await check(401, null, '/access');
   assert.equal(await view(), null);
 
-  // Only one invitation can occupy the slot, even when two tabs submit at once.
-  const attempts = await Promise.all(['Ana','Joana'].map(name => request(owner, '/access/invite', {name})));
+  // The same employee must not be invited twice by accident.
+  const attempts = await Promise.all(['Ana','Ana'].map(name => request(owner, '/access/invite', {name,role:'manager'})));
   assert.deepEqual(attempts.map(r => r.status).sort(), [201,409]);
   const first = await attempts.find(r => r.status === 201).json();
   assert.equal(first.access.state, 'invited');
@@ -50,7 +50,7 @@ try {
   await register(400, first.token);
   assert.equal(await view(), null);
 
-  const {access:{id}, token} = await check(201, owner, '/access/invite', {name:'Ana Teste'});
+  const {access:{id}, token} = await check(201, owner, '/access/invite', {name:'Ana Teste',role:'manager'});
   assert.notEqual(id, first.access.id);
   await check(409, owner, '/access/revoke', {id:first.access.id, state:'invited'});
   const enrollment = await register(200, token);
@@ -58,7 +58,7 @@ try {
 
   // Emulate only the completed device registration. Approval and revocation use the HTTP API.
   db.prepare(`UPDATE staff_access SET state='pending', verification=?, invite_hash=NULL,
-    credential_id=?, public_key=? WHERE slot=1`).run('123456', crypto.randomUUID(), crypto.randomUUID());
+    credential_id=?, public_key=? WHERE id=?`).run('123456', crypto.randomUUID(), crypto.randomUUID(),id);
   const pending = await view();
   assert.equal(pending.state, 'pending');
   assert.equal(pending.verification, '123456');
@@ -71,7 +71,7 @@ try {
   await check(200, owner, '/access/approve', {id, verification:pending.verification});
   assert.equal((await view()).state, 'active');
   await check(409, owner, '/access/approve', {id, verification:pending.verification});
-  await check(409, owner, '/access/invite', {name:'Outra pessoa'});
+  await check(409, owner, '/access/invite', {name:'Ana Teste',role:'manager'});
   const login = await check(200, null, '/passkey/login-options', {});
   assert.ok(login.options.challenge);
   assert.notEqual(login.options.challenge, enrollment.options.challenge);
@@ -98,7 +98,7 @@ try {
   const afterRevoke = await check(200, null, '/passkey/login-options', {});
   assert.ok(afterRevoke.options.challenge);
   await check(200, owner, blocks);
-  console.log('PASS: convite único, expiração, aprovação, permissões e revogação imediata da sessão de gestão.');
+  console.log('PASS: convite por funcionário, expiração, aprovação, permissões e revogação imediata da sessão de gestão.');
 } finally {
   db.close();
 }

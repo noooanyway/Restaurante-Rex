@@ -26,43 +26,53 @@ async function readData(request, limit) {
   } catch { return null; }
 }
 
-const safeFields = 'id,name,state,expires_at,verification,last_login';
-export async function manageAccess(request, db, path, send) {
+const safeFields = 'id,name,role,state,expires_at,verification,last_login';
+export async function manageAccess(request, db, path, send, identity) {
+  const technical = identity.role==='admin';
+  const forbidden = () => send(403,{error:'Só o administrador técnico pode gerir o acesso do proprietário.'});
+  if (!technical && identity.role!=='owner') return forbidden();
+  const scope = technical ? '1' : "role='manager'";
   const conflict = () => send(409,{error:'O acesso mudou ou o convite expirou. Atualiza o painel.'});
   if (path==='/admin/access' && request.method==='GET') {
-    const access = await db.prepare(`SELECT ${safeFields} FROM staff_access
-      WHERE state='active' OR expires_at>unixepoch()`).first();
-    return send(200,{access});
+    const rows = await db.prepare(`SELECT ${safeFields} FROM staff_access
+      WHERE ${scope} AND (state='active' OR expires_at>unixepoch())
+      ORDER BY role DESC, state='active', name COLLATE NOCASE, id`).all();
+    return send(200,{accesses:rows.results});
   }
   if (request.method!=='POST') return send(405,{error:'Método inválido.'});
   const data = await readData(request, 1024);
   if (!data) return send(400,{error:'Pedido inválido.'});
   if (path==='/admin/access/invite') {
+    if (!['owner','manager'].includes(data.role)) return send(400,{error:'Escolhe o perfil do convite.'});
+    if (data.role==='owner' && !technical) return forbidden();
     const name = typeof data.name==='string' && data.name.trim();
     if (!name || name.length>80 || /[\p{Cc}\p{Cf}]/u.test(name))
       return send(400,{error:'Indica um nome com até 80 caracteres.'});
     const token = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
     const id = crypto.randomUUID();
-    // One transaction. Even a second owner tab cannot overwrite a live invitation.
+    // The partial unique index serializes competing owner invitations.
     const [,result] = await db.batch([
-      db.prepare('DELETE FROM staff_access WHERE expires_at<=unixepoch()'),
-      db.prepare(`INSERT INTO staff_access (slot,id,name,state,invite_hash,expires_at)
-        VALUES (1,?,?,'invited',?,unixepoch()+1800) ON CONFLICT(slot) DO NOTHING
-        RETURNING ${safeFields}`).bind(id,name,await digest(token)),
+      db.prepare(`DELETE FROM staff_access WHERE ${scope} AND expires_at<=unixepoch()`),
+      db.prepare(`INSERT INTO staff_access (role,id,name,state,invite_hash,expires_at)
+        SELECT ?,?,?,'invited',?,unixepoch()+1800
+        WHERE NOT EXISTS (SELECT 1 FROM staff_access WHERE name=? COLLATE NOCASE AND role=?)
+        ON CONFLICT DO NOTHING RETURNING ${safeFields}`).bind(data.role,id,name,await digest(token),name,data.role),
     ]);
     const access = result.results[0];
-    return access ? send(201,{access,token}) : conflict();
+    return access ? send(201,{access,token}) : send(409,{error:data.role==='owner'
+      ?'Já existe um proprietário ou um convite para esse perfil. Atualiza a lista.'
+      :'Já existe um funcionário ou convite com esse nome. Usa o nome e apelido.'});
   }
   if (typeof data.id!=='string') return send(400,{error:'Identificador em falta.'});
   if (path==='/admin/access/approve') {
     if (typeof data.verification!=='string' || !/^\d{6}$/.test(data.verification)) return conflict();
     const access = await db.prepare(`UPDATE staff_access SET state='active',verification=NULL,expires_at=NULL
-      WHERE id=? AND state='pending' AND expires_at>unixepoch() AND verification=?
+      WHERE ${scope} AND id=? AND state='pending' AND expires_at>unixepoch() AND verification=?
       RETURNING ${safeFields}`).bind(data.id,data.verification).first();
     return access ? send(200,{access}) : conflict();
   }
   if (path==='/admin/access/revoke' && typeof data.state==='string') {
-    const result = await db.prepare('DELETE FROM staff_access WHERE id=? AND state=?').bind(data.id,data.state).run();
+    const result = await db.prepare(`DELETE FROM staff_access WHERE ${scope} AND id=? AND state=?`).bind(data.id,data.state).run();
     return result.meta.changes ? send(200,{access:null}) : conflict();
   }
   return send(404,{error:'Operação desconhecida.'});
@@ -102,7 +112,7 @@ async function register(response, origin, challenge) {
 
 async function inviteOptions(db, send, token, origin) {
   if (typeof token!=='string' || !/^[\w-]{43}$/.test(token)) return badInvite(send);
-  const user = await db.prepare(`SELECT id,name FROM staff_access WHERE state='invited'
+  const user = await db.prepare(`SELECT id,name,role FROM staff_access WHERE state='invited'
     AND invite_hash=? AND expires_at>unixepoch()`).bind(await digest(token)).first();
   if (!user) return badInvite(send);
   const options = await registrationOptions(new URL(origin).hostname,user.id,user.name);
@@ -112,7 +122,7 @@ async function inviteOptions(db, send, token, origin) {
       SELECT ?,'register',id,unixepoch()+300 FROM staff_access WHERE id=? AND state='invited'`)
       .bind(options.challenge,user.id),
   ]);
-  return send(200,{options});
+  return send(200,{options,role:user.role});
 }
 
 async function acceptInvite(db, send, response, origin) {
@@ -128,19 +138,21 @@ async function acceptInvite(db, send, response, origin) {
   const saved = await db.prepare(`UPDATE staff_access SET state='pending',invite_hash=NULL,
     credential_id=?,public_key=?,counter=?,verification=?
     WHERE id=? AND state='invited' AND expires_at>unixepoch()
-    AND NOT EXISTS (SELECT 1 FROM owner_passkey WHERE credential_id=? OR public_key=?)`)
-    .bind(key.id,base64url.encode(key.publicKey),key.counter,verification,attempt.access_id,key.id,base64url.encode(key.publicKey)).run();
+    AND NOT EXISTS (SELECT 1 FROM owner_passkey WHERE credential_id=? OR public_key=?)
+    AND NOT EXISTS (SELECT 1 FROM staff_access WHERE credential_id=? OR public_key=?)`)
+    .bind(key.id,base64url.encode(key.publicKey),key.counter,verification,attempt.access_id,key.id,base64url.encode(key.publicKey),
+      key.id,base64url.encode(key.publicKey)).run();
   return saved.meta.changes ? send(200,{verification}) : badInvite(send);
 }
 
 async function loginOptions(db, send, origin) {
-  // Snapshot both eligible accounts. The public options disclose neither which
+  // Snapshot eligible accounts. The public options disclose neither which
   // accounts exist nor any credential identifiers, even with no key registered.
   const options = await generateAuthenticationOptions({rpID:new URL(origin).hostname,userVerification:'required',timeout:90000});
   await db.batch([
     db.prepare('DELETE FROM passkey_logins WHERE expires_at<=unixepoch()'),
-    db.prepare(`INSERT INTO passkey_logins(challenge,owner_id,manager_id,origin,expires_at)
-      VALUES (?,(SELECT id FROM owner_passkey),(SELECT id FROM staff_access WHERE state='active'),?,unixepoch()+300)`)
+    db.prepare(`INSERT INTO passkey_logins(challenge,owner_id,staff_ids,origin,expires_at)
+      VALUES (?,(SELECT id FROM owner_passkey),(SELECT json_group_array(id) FROM staff_access WHERE state='active'),?,unixepoch()+300)`)
       .bind(options.challenge,origin),
   ]);
   return send(200,{options});
@@ -151,14 +163,17 @@ async function login(env, send, response, origin, agent) {
   const challenge = challengeOf(response);
   if (!challenge) return denied(send);
   const attempt = await db.prepare(`DELETE FROM passkey_logins WHERE challenge=? AND origin=?
-    AND expires_at>unixepoch() RETURNING challenge,owner_id,manager_id`).bind(challenge,origin).first();
+    AND expires_at>unixepoch() RETURNING challenge,owner_id,staff_ids`).bind(challenge,origin).first();
   if (!attempt) return expired(send);
   const handle = response.response.userHandle;
-  const owner = attempt.owner_id && handle===base64url.encode(encode(attempt.owner_id));
-  if (!owner && (!attempt.manager_id || handle!==base64url.encode(encode(attempt.manager_id)))) return denied(send);
-  const user = owner
+  // Match a discoverable credential to the challenge snapshot, then recheck
+  // its account and public key. Identity and role never come from the client.
+  const technical = attempt.owner_id && handle===base64url.encode(encode(attempt.owner_id));
+  const staffId = !technical && JSON.parse(attempt.staff_ids || '[]').find(id=>handle===base64url.encode(encode(id)));
+  if (!technical && !staffId) return denied(send);
+  const user = technical
     ? await db.prepare('SELECT * FROM owner_passkey WHERE id=?').bind(attempt.owner_id).first()
-    : await db.prepare("SELECT * FROM staff_access WHERE state='active' AND id=?").bind(attempt.manager_id).first();
+    : await db.prepare("SELECT * FROM staff_access WHERE state='active' AND id=?").bind(staffId).first();
   if (!user || response.id!==user.credential_id) return denied(send);
   let result;
   try {
@@ -167,14 +182,14 @@ async function login(env, send, response, origin, agent) {
     }});
   } catch { return denied(send); }
   if (!result.verified) return denied(send);
-  const update = owner
+  const update = technical
     ? 'UPDATE owner_passkey SET counter=? WHERE id=? AND counter=?'
     : "UPDATE staff_access SET counter=? WHERE id=? AND state='active' AND counter=?";
   const saved = await db.prepare(update).bind(result.authenticationInfo.newCounter,user.id,user.counter).run();
   if (!saved.meta.changes) return denied(send);
-  const session = owner ? await issueOwnerKeySession(env,user.id,agent) : await issueManagerSession(env,user.id,agent);
+  const session = technical ? await issueOwnerKeySession(env,user.id,agent) : await issueManagerSession(env,user.id,agent);
   if (!session) return denied(send);
-  return send(200,{session,...sessionLimits,...(owner?{role:'owner'}:{role:'manager',name:user.name})});
+  return send(200,{session,...sessionLimits,role:technical?'admin':user.role,name:technical?null:user.name});
 }
 
 export async function passkey(request, env, path, send, origin, ip) {
@@ -190,11 +205,12 @@ export async function passkey(request, env, path, send, origin, ip) {
   return login(env,send,data.response,origin,request.headers.get('User-Agent')||'');
 }
 
-// Activation and removal require the owner's existing session AND a fresh
+// The legacy owner_passkey table holds the technical administrator's key.
+// Activation and removal require the administrator's existing session AND a fresh
 // password + TOTP check. A failed check does not sign the current session out.
 const liveOwner = `EXISTS (SELECT 1 FROM admin_sessions WHERE id=? AND staff_id IS NULL
   AND expires_at>unixepoch() AND last_activity>unixepoch()-${IDLE_SECONDS})`;
-const ownerConflict = send => send(409,{error:'O acesso mudou ou já existe uma chave do proprietário. Atualiza o painel.'});
+const ownerConflict = send => send(409,{error:'O acesso mudou ou já existe uma chave do administrador técnico. Atualiza o painel.'});
 
 async function enrolOwner(db, send, session, response, origin) {
   const challenge = challengeOf(response);
@@ -218,7 +234,7 @@ async function enrolOwner(db, send, session, response, origin) {
 }
 
 export async function ownerKey(request,env,path,send,identity,origin,ip) {
-  if (identity.role!=='owner') return send(403,{error:'Função reservada ao proprietário.'});
+  if (identity.role!=='admin') return send(403,{error:'Função reservada ao administrador técnico.'});
   const db = env.DB;
   if (request.method==='GET' && path==='/admin/owner-key') {
     const row = await db.prepare('SELECT created_at FROM owner_passkey').first();
@@ -242,7 +258,7 @@ export async function ownerKey(request,env,path,send,identity,origin,ip) {
     return send(200,{active:false});
   }
   const id = crypto.randomUUID();
-  const options = await registrationOptions(new URL(origin).hostname,id,'Proprietário · Furna');
+  const options = await registrationOptions(new URL(origin).hostname,id,'Administrador técnico · Furna');
   const result = await db.prepare(`INSERT INTO owner_enrolments(session_id,challenge,user_id,origin,expires_at)
     SELECT ?,?,?,?,unixepoch()+180 WHERE ${liveOwner} AND NOT EXISTS (SELECT 1 FROM owner_passkey)
     ON CONFLICT(session_id) DO UPDATE SET challenge=excluded.challenge,user_id=excluded.user_id,

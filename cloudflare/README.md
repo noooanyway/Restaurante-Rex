@@ -48,6 +48,8 @@ A implementação local adiciona horários de entrada de 15 minutos, agenda diá
 
 ## Acessos e sessões
 
-O proprietário usa a chave e o código TOTP. O gestor usa uma chave de acesso associada à sua conta por convite. A migração 007 gere a pessoa convidada e a 008 permite terminar sessões individuais. O servidor verifica cada sessão na D1, com limite absoluto de 8 horas e bloqueio aos 30 minutos de inatividade. Consulta o [guia de operação](../ESTADO-E-OPERACAO.md) para gerir os dispositivos e testar as permissões.
+O administrador técnico usa a chave e o código TOTP originais ou a chave de acesso pessoal. O perfil interno `admin` é o único com acesso à configuração desta chave. O administrador convida um proprietário (`owner`), que pode gerir vários funcionários (`manager`). A migração 012 substitui o limite de um convidado por um índice único para o proprietário e preserva as autorizações anteriores como funcionário. Aplica o ficheiro uma única vez, numa transação, após a migração 011. O servidor consulta o perfil na D1 em cada pedido e aplica os limites de 8 horas e 30 minutos de inatividade. Consulta o [guia de operação](../ESTADO-E-OPERACAO.md).
+
+Os testes locais `node cloudflare/test-migration-012.mjs`, `node cloudflare/test-owner-key.mjs`, `node cloudflare/test-staff-access.mjs` e `node cloudflare/test-sessions.mjs` cobrem a migração, os convites, as sessões e as permissões.
 
 A tarefa Windows FurnaBackup foi instalada no computador do dono e exporta cópias cifradas com DPAPI em Documents/Furna-Backups. Depende da sessão Windows, rede e credenciais Wrangler; não é uma cópia remota independente do computador. A desencriptação exige o mesmo perfil Windows. Não colocar as cópias no Git. O restauro foi ensaiado numa base local isolada.

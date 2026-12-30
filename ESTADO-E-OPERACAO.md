@@ -58,21 +58,27 @@ Em **Definições → Horários → Regras de reserva** o proprietário configur
 
 O cliente vê a hora de expiração no recibo. Se o prazo terminar fora de serviço, a decisão pode passar para 30 minutos depois da próxima abertura, sem ultrapassar o início da visita. Um pedido expirado deixa de ocupar a mesa. Se ainda for necessário, verifica a sala e cria um novo pedido. O prazo gravado em cada pedido mantém-se quando as regras mudam.
 
-## Ativar a entrada rápida do proprietário
+## Perfis de acesso
 
-1. Abre **Gestão → Proprietário · Chave e código** e entra como habitualmente.
+- **Administrador técnico** mantém os dados de entrada originais e a chave do dispositivo, mesmo que o navegador ainda lhe chame Proprietário. Gere todos os acessos e sessões, pode substituir o proprietário e iniciar testes de email.
+- **Proprietário** usa a sua própria chave de acesso. Pode gerir o serviço, os horários, as regras e a capacidade, consultar emails e o estado das cópias, exportar o serviço, convidar e remover funcionários e encerrar sessões da equipa. Não vê as sessões técnicas.
+- **Funcionário** usa a sua chave individual para gerir reservas, contactos, mesas e bloqueios. Não acede às Definições.
+
+## Ativar a entrada rápida do administrador técnico
+
+1. Abre **Gestão → Administrador técnico · Chave e código** e entra como habitualmente.
 2. Em **Definições → Acessos**, escolhe **Ativar entrada rápida**. Confirma a tua chave e o código atual da aplicação e escolhe **Verificar e continuar**.
-3. Seleciona **Guardar no dispositivo** e confirma com o rosto, impressão digital ou PIN. Usa um dispositivo e uma conta pessoais. Não guardes a chave do proprietário no perfil partilhado do restaurante.
+3. Seleciona **Guardar no dispositivo** e confirma com o rosto, impressão digital ou PIN. Usa um dispositivo e uma conta pessoais. Não guardes a chave do administrador técnico no perfil partilhado do restaurante.
 4. Da próxima vez, escolhe **Entrar com o dispositivo**. Se o navegador abrir primeiro o formulário, escolhe **Usar o dispositivo**. O navegador recorda o último método utilizado. A chave fica disponível após o fim do turno, enquanto a sessão continua limitada a 8 horas e bloqueia após 30 minutos de inatividade.
 
-Guarda a chave original e o acesso à aplicação de códigos. Para trocar ou remover o dispositivo, abre **Acessos → Desativar entrada rápida** e confirma com esses dois dados. Esta ação encerra as outras sessões do proprietário. Apaga também a chave antiga no gestor de palavras-passe. Uma mudança de domínio ou um restauro das cópias da aplicação requer nova ativação.
+Guarda a chave original e o acesso à aplicação de códigos. Para trocar ou remover o dispositivo, abre **Acessos → Desativar entrada rápida** e confirma com esses dois dados. Esta ação encerra as outras sessões do administrador técnico. Apaga também a chave antiga no gestor de palavras-passe. Uma mudança de domínio ou um restauro das cópias da aplicação requer nova ativação.
 
 ## Ver quem está ligado ou terminar uma sessão
 
-1. Como proprietário, abre **Definições → Acessos → Sessões**. No telemóvel, abre primeiro **Menu**.
+1. Como administrador técnico ou proprietário, abre **Definições → Acessos → Sessões**. No telemóvel, abre primeiro **Menu**.
 2. Confere o nome, a última entrada, o navegador, o sistema e a hora de início de cada sessão. As horas são dos Açores. A última entrada mantém-se mesmo depois de a pessoa sair.
 3. Escolhe **Terminar sessão** na linha do dispositivo pretendido e confirma. A próxima operação já será recusada. Um painel visível e ligado à Internet verifica o acesso a cada 30 segundos. Um dispositivo suspenso ou sem rede só recebe a informação quando voltar a comunicar.
-4. A pessoa pode voltar a entrar com a chave habitual. Para impedir novas entradas por parte do gestor, escolhe **Revogar acesso**. Para sair da tua sessão atual, usa **Sair**.
+4. A pessoa pode voltar a entrar com a chave habitual. Para impedir novas entradas de uma pessoa convidada, escolhe **Revogar acesso**. Para sair da tua sessão atual, usa **Sair**.
 
 **Online** indica que o painel comunicou nos últimos 75 segundos. **Sem sinal recente** pode indicar um separador em segundo plano ou um dispositivo sem rede. A lista atualiza a cada 30 segundos e também por **Atualizar sessões**. A atividade corresponde à última interação comunicada, como um toque, um clique, uma tecla ou o uso da roda do rato. A atualização automática da agenda não prolonga a sessão.
 
@@ -80,16 +86,16 @@ Guarda a chave original e o acesso à aplicação de códigos. Para trocar ou re
 
 O painel avisa dois minutos antes do bloqueio ou fim da sessão. Depois de bloquear é preciso entrar de novo. Se o navegador impedir o armazenamento necessário, aparece um aviso e a sessão funciona apenas na página aberta. Em dispositivos partilhados, escolhe sempre **Sair** antes de fechar o separador ou entregar o equipamento à pessoa seguinte.
 
-## Dar acesso a uma pessoa da equipa
+## Convidar o proprietário e os funcionários
 
-1. Entra em [Gestão](https://noooanyway.github.io/Restaurante-Rex/gestao/) com a tua chave e o código da tua aplicação. Guarda ambos só para ti.
-2. Em **Definições → Acessos**, escreve o nome da pessoa e escolhe **Criar convite**. No telemóvel, abre primeiro **Menu**.
+1. Entra em [Gestão](https://noooanyway.github.io/Restaurante-Rex/gestao/) no teu dispositivo. Guarda a tua chave e o código da aplicação só para ti.
+2. Em **Definições → Acessos**, escreve o nome e apelido. No telemóvel, abre primeiro **Menu**. O administrador técnico seleciona **Proprietário** em **Perfil** para convidar o responsável pelo restaurante. Há um só proprietário. Para convidar elementos da equipa, escolhe **Funcionário**. No painel do proprietário, todos os convites são de funcionário. Escolhe **Criar convite**.
 3. Escolhe **Copiar ligação** e envia-a em privado à pessoa certa. A ligação só aparece quando a crias. O convite tem de ser concluído nos 30 minutos seguintes, incluindo a tua aprovação. Se perderes a ligação, cancela o convite e cria outro.
 4. A pessoa abre a ligação no navegador habitual do seu próprio dispositivo, escolhe **Criar chave de acesso** e segue as instruções do dispositivo. Deve usar a conta pessoal, evitando perfis ou cofres de palavras-passe partilhados.
 5. Escolhe **Verificar convite**. Pede à pessoa que leia o número de seis algarismos pessoalmente ou por telefone. Compara com o que vês. Se coincidir, escolhe **Autorizar acesso** e confirma. Se for diferente ou a pessoa não tiver feito o registo, cancela o convite.
 6. A partir daí, a pessoa entra em **Gestão → Entrar com o dispositivo** e confirma a identidade no dispositivo. Já não precisa da ligação. Para terminar o turno, usa **Sair**.
 
-A equipa pode consultar dados de clientes, gerir reservas e contactos, organizar mesas e bloquear horários. A gestão dos acessos, dos horários, das cópias, da capacidade da sala e dos emails fica reservada ao proprietário. O acesso ao painel não dá acesso às contas Gmail, GitHub ou Cloudflare.
+A pessoa convidada pode confirmar o nome e o perfil no ecrã antes de guardar a chave. Ao substituir o proprietário, revê também a lista de funcionários e cancela os convites que deixaram de fazer sentido. O acesso ao painel não dá acesso às contas Gmail, GitHub ou Cloudflare.
 
 **Perda de dispositivo ou saída da equipa.** Em **Acessos**, escolhe **Revogar acesso**. Os pedidos seguintes deixam de ser aceites, incluindo os de sessões abertas. Os dados já apresentados no ecrã podem continuar visíveis até à atualização ou ao fim da sessão. Para substituir a pessoa, cria um novo convite.
 
@@ -106,7 +112,7 @@ O proprietário deve consultar **Definições → Cópias de segurança** no in�
 ## Manutenção e incidentes
 
 - Se a disponibilidade falhar, confirma por telefone com a equipa antes de garantir um lugar. O contacto da Furna é 925 204 024 (chamada para a rede móvel nacional) ou furna.restaurante00@gmail.com.
-- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-011.sql`. Não repetir as migrações.
+- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-012.sql`. Não repetir as migrações.
 - Se for necessário interromper pedidos públicos, um responsável técnico deve publicar `ENABLE_PUBLIC_BOOKINGS=false` no Worker e confirmar a resposta HTTP 503 no envio público. A gestão mantém um acesso próprio.
 - As chaves de acesso estão associadas a `noooanyway.github.io`. Apenas projetos de confiança devem ser publicados nessa origem. Planeia um novo registo se mudares de domínio.
 

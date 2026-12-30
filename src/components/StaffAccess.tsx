@@ -7,7 +7,7 @@ import SessionList from './SessionList';
 
 import type { Login } from './useShift';
 type Access = {
-  id:string; name:string; state:'invited'|'pending'|'active';
+  id:string; name:string; role:'owner'|'manager'; state:'invited'|'pending'|'active';
   expires_at:number|null; last_login:number|null; verification:string|null;
 };
 type Result = {access:Access|null;token?:string};
@@ -21,6 +21,7 @@ const formatCode = (value:string) => value.slice(0,3)+' '+value.slice(3);
 
 export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:EntryProps) {
   const [options,setOptions] = useState<PublicKeyCredentialCreationOptionsJSON>();
+  const [role,setRole] = useState<Access['role']>();
   const [verification,setVerification] = useState('');
   const [retry,setRetry] = useState(0);
   const [problem,setProblem] = useState('');
@@ -31,7 +32,11 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
     setOptions(undefined);
     setProblem('');
     call('/admin/passkey/register-options','POST',{token:invitation}).then(data=>{
-      if (current) setOptions((data as {options:PublicKeyCredentialCreationOptionsJSON}).options);
+      if (current) {
+        const registration = data as {options:PublicKeyCredentialCreationOptionsJSON;role:Access['role']};
+        setRole(registration.role);
+        setOptions(registration.options);
+      }
     }).catch(err=>{ if (current) setProblem(message(err)); });
     return ()=>{ current=false; };
   },[invitation,call,retry,verification]);
@@ -50,7 +55,7 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
         const result = await call('/admin/passkey/login-options','POST',{}) as {options:PublicKeyCredentialRequestOptionsJSON};
         const response = await startAuthentication({optionsJSON:result.options});
         const data = await call('/admin/passkey/login','POST',{response}) as Login & {role:string};
-        if (!(data.role==='owner' || (data.role==='manager' && data.name))) throw Error('Acesso indisponível. Tenta novamente.');
+        if (!(data.role==='admin' || (['owner','manager'].includes(data.role) && data.name))) throw Error('Acesso indisponível. Tenta novamente.');
         await enter(data);
       }
     } catch (err) {
@@ -64,9 +69,9 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
     {problem ? <><p className="admin-alert" role="alert">{problem}</p><button onClick={()=>setRetry(v=>v+1)}>Tentar novamente</button></>
       : <>
         <p>Usa o teu dispositivo pessoal. Guarda a chave na tua conta e confirma com o PIN, impressão digital ou rosto.</p>
-        {options && <strong>{options.user.displayName} · Gestão de reservas</strong>}
+        {options && <strong>{options.user.displayName} · {role==='owner'?'Proprietário':'Funcionário'}</strong>}
         <button onClick={proceed} disabled={busy || !options}><StaffIcon name="access"/>{!options?'A validar convite…':busy?'A criar…':'Criar chave de acesso'}</button>
-        <small>Depois, compara o número que aparecer com o proprietário.</small>
+        <small>Depois, compara o número que aparecer com quem te convidou.</small>
       </>}
     <button className="staff-text" onClick={close} disabled={busy}>Voltar à entrada</button>
   </div>;
@@ -74,7 +79,7 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
     {verification ? <>
       <h2>A aguardar aprovação</h2>
       <strong className="access-code">{formatCode(verification)}</strong>
-      <p>Mostra este número ao proprietário ou confirma-o por telefone. Quando autorizar o acesso, já podes entrar.</p>
+      <p>Mostra este número a quem te convidou ou confirma-o por telefone. Quando autorizar o acesso, já podes entrar.</p>
     </> : <p>Usa o rosto, a impressão digital ou o PIN do dispositivo onde guardaste a tua chave.</p>}
     <button type="button" onClick={proceed} disabled={busy}>
       <StaffIcon name="device"/>{busy?'A confirmar…':'Entrar com o dispositivo'}
@@ -85,8 +90,8 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
 
 export function OwnerFields() {
   return <>
-    <input type="hidden" name="username" value="Proprietário" autoComplete="username"/>
-    <label>Chave do proprietário
+    <input type="hidden" name="username" value="Administrador técnico" autoComplete="username"/>
+    <label>Chave do administrador técnico
       <input type="password" name="password" autoComplete="current-password" maxLength={512} required/>
     </label>
     <label>Código da aplicação
@@ -118,7 +123,7 @@ function OwnerKey({call,changed,version}:{call:Call;changed:()=>void;version:num
     setAction(undefined);
     setOptions(undefined);
     setNotice(state.active ? 'Entrada rápida ativa. Da próxima vez, escolhe «Entrar com o dispositivo».'
-      : 'Entrada rápida desativada. As outras sessões do proprietário foram encerradas.');
+      : 'Entrada rápida desativada. As outras sessões do administrador técnico foram encerradas.');
     try { localStorage.setItem('furna.gestao.metodo',state.active?'device':'code'); } catch { /* Optional. */ }
     changed();
   }
@@ -159,12 +164,12 @@ function OwnerKey({call,changed,version}:{call:Call;changed:()=>void;version:num
     } finally {setBusy(false);}
   }
   return <section className="access-card owner-key" aria-labelledby="owner-device">
-    <div className="access-person"><h2 id="owner-device">Entrada rápida do proprietário</h2>
+    <div className="access-person"><h2 id="owner-device">Entrada rápida do administrador técnico</h2>
       {key && <span>{key.active?'Ativa':'Por configurar'}</span>}</div>
     {key===undefined ? <p role="status">A verificar a configuração…</p> : !key ? <p>A entrada rápida está indisponível. Usa a chave e o código.
       {' '}<button className="staff-text" onClick={()=>{setKey(undefined);setRetry(n=>n+1);}}>Verificar novamente</button></p>
     : !action ? <>
-      {key.active ? <p>Usa <strong>Entrar com o dispositivo</strong> no início do turno. A chave do proprietário e o código continuam disponíveis para recuperação.
+      {key.active ? <p>Usa <strong>Entrar com o dispositivo</strong> no início do turno. A chave do administrador técnico e o código continuam disponíveis para recuperação.
         {key.createdAt && <small>Ativada em {formatTime(key.createdAt)} · Açores</small>}</p>
       : <p>Entra com o PIN, o rosto ou a impressão digital. Guarda a chave num dispositivo pessoal ao qual só tu tenhas acesso.</p>}
       <button className={key.active?'staff-outline danger':''} onClick={()=>{
@@ -174,11 +179,11 @@ function OwnerKey({call,changed,version}:{call:Call;changed:()=>void;version:num
       }}><StaffIcon name="device"/>{key.active?'Desativar entrada rápida':'Ativar entrada rápida'}</button>
     </> : <>
       {options ? <div className="device-entry">
-        <p>Guarda a chave do proprietário no teu dispositivo pessoal e confirma o desbloqueio.</p>
+        <p>Guarda a chave do administrador técnico no teu dispositivo pessoal e confirma o desbloqueio.</p>
         <button disabled={busy} onClick={register}><StaffIcon name="device"/>{busy?'A ativar…':'Guardar no dispositivo'}</button>
       </div> : <form onSubmit={verify}>
-        <p>{action==='remove'?'A chave guardada deixa de dar acesso e as outras sessões do proprietário serão encerradas.'
-          :'Confirma que és o proprietário com a tua chave e o código atual da aplicação.'}</p>
+        <p>{action==='remove'?'A chave guardada deixa de dar acesso e as outras sessões do administrador técnico serão encerradas.'
+          :'Confirma que és o administrador técnico com a tua chave e o código atual da aplicação.'}</p>
         <OwnerFields/>
         <button disabled={busy} className={action==='remove'?'destructive':''}>
           {busy?'A verificar…':action==='remove'?'Confirmar desativação':'Verificar e continuar'}
@@ -192,126 +197,133 @@ function OwnerKey({call,changed,version}:{call:Call;changed:()=>void;version:num
 }
 
 const labels = {invited:'Convite criado',pending:'Por autorizar',active:'Ativo'};
-export function OwnerAccess({call,version}:{call:Call;version:number}) {
-  const [sessionRevision,setSessionRevision] = useState(0);
-  const [access,setAccess] = useState<Access|null>();
-  const [inviteLink,setInviteLink] = useState<{id:string;url:string}>();
-  const [copied,setCopied] = useState(false);
+export function OwnerAccess({call,version,technical}:{call:Call;version:number;technical:boolean}) {
+  const [people,setPeople] = useState<Access[]>();
+  const [links,setLinks] = useState<Record<string,string>>({});
+  const [copied,setCopied] = useState('');
   const [error,setError] = useState('');
   const [feedback,setFeedback] = useState('');
   const [busy,setBusy] = useState(false);
   const [reload,setReload] = useState(0);
+  const [role,setRole] = useState<Access['role']>('manager');
+  const [name,setName] = useState('');
   const sequence = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
+  const hasOwner = people?.some(p=>p.role==='owner');
+  const pending = people?.some(p=>p.state!=='active');
 
   useEffect(()=>{
-    const current = ++sequence.current;
-    call('/admin/access').then(data=>{
-      if (sequence.current!==current) return;
-      const {access:person} = data as Result;
-      setAccess(person);
-      if (person?.state!=='invited') setInviteLink(undefined);
-      setError('');
-    }).catch(err=>{ if (sequence.current===current) setError(message(err)); });
-    return ()=>{ sequence.current++; };
-  },[call,version,reload]);
-
-  useEffect(()=>{
-    if (!access?.expires_at) return;
-    const timer = window.setTimeout(()=>setReload(n=>n+1),Math.max(30000,access.expires_at*1000-Date.now()+1000));
-    return ()=>window.clearTimeout(timer);
-  },[access]);
-
-  async function update(action:'invite'|'approve'|'revoke', data:object) {
     if (busy) return;
+    let active = true;
+    async function load() {
+      const current = ++sequence.current;
+      try {
+        const {accesses} = await call('/admin/access') as {accesses:Access[]};
+        if (!active || current!==sequence.current) return;
+        if (!Array.isArray(accesses)) throw Error('Atualiza a página para consultar os acessos.');
+        setPeople(accesses);
+        setLinks(old=>Object.fromEntries(Object.entries(old).filter(([id])=>
+          accesses.some(p=>p.id===id && p.state==='invited'))));
+        if (accesses.some(p=>p.role==='owner')) setRole('manager');
+      } catch(err) { if (active && current===sequence.current) setError(message(err)); }
+    }
+    void load();
+    const timer = pending ? window.setInterval(()=>{if (!document.hidden) void load();},15000) : undefined;
+    return ()=>{ active=false; clearInterval(timer); };
+  },[call,version,reload,busy,pending]);
+
+  function refresh() {
+    setError('');
+    setFeedback('');
+    setReload(n=>n+1);
+  }
+  async function update(action:'invite'|'approve'|'revoke', person?:Access) {
+    if (busy) return;
+    if (person) {
+      const question = action==='approve'
+        ? 'Confirmaste que os números coincidem? Autorizar '+person.name+' como '+profile(person)+'?'
+        : person.state==='active'?'Revogar o acesso de '+person.name+' e terminar todas as suas sessões?'
+        :'Cancelar o convite de '+person.name+'?';
+      if (!window.confirm(question)) return;
+    }
     setBusy(true);
     sequence.current++;
     setError('');
     setFeedback('');
     try {
-      const result = await call('/admin/access/'+action,'POST',data) as Result;
-      setAccess(result.access);
-      setInviteLink(result.token && result.access
-        ? {id:result.access.id,url:location.origin+location.pathname+'#convite='+result.token} : undefined);
-      setCopied(false);
-      if (action==='approve') setFeedback('Acesso autorizado. Já pode entrar com o dispositivo.');
-      if (action==='revoke') setFeedback(access?.state==='active'?'Acesso revogado. A chave deixou de funcionar.':'Convite cancelado.');
+      const data = !person ? {name,role} : action==='approve'
+        ? {id:person.id,verification:person.verification} : {id:person.id,state:person.state};
+      const {access,token} = await call('/admin/access/'+action,'POST',data) as Result;
+      if (token && access) {
+        const url = location.origin+location.pathname+'#convite='+token;
+        setLinks(old=>({...old,[access.id]:url}));
+        setName('');
+        setRole('manager');
+        setCopied('');
+      }
+      setPeople(old=>[...(access?[access]:[]),...(old??[]).filter(p=>p.id!==(person?.id??access?.id))]);
+      if (action==='approve') setFeedback('Acesso autorizado. '+person?.name+' já pode entrar com o dispositivo.');
+      if (action==='revoke') setFeedback(person?.state==='active'?'Acesso revogado e sessões encerradas.':'Convite cancelado.');
+      setReload(n=>n+1);
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
-  function invite(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void update('invite',{name:new FormData(event.currentTarget).get('displayName')});
-  }
-  const link = inviteLink && inviteLink.id===access?.id ? inviteLink.url : '';
-  async function copy() {
+  async function copy(id:string) {
     setError('');
-    try { await navigator.clipboard.writeText(link); setCopied(true); }
-    catch { input.current?.select(); setError('Seleciona e copia a ligação manualmente.'); }
+    try { await navigator.clipboard.writeText(links[id]); setCopied(id); }
+    catch { (document.getElementById('invite-'+id) as HTMLInputElement)?.select(); setError('Seleciona e copia a ligação manualmente.'); }
   }
+  const profile = (p:Access)=>p.role==='owner'?'Proprietário':'Funcionário';
 
-  const active = access?.state==='active';
-  const revoke = active?'Revogar acesso':'Cancelar convite';
   return <>
-    <OwnerKey call={call} changed={()=>setSessionRevision(n=>n+1)} version={version}/>
-    <SessionList key={sessionRevision} call={call} version={version} account={active?access.id:undefined}/>
-    <section className="access-grid">
-    <div className="access-card">
-      <div className="access-heading"><StaffIcon name="access" size={26}/><h2>Gestão de reservas</h2></div>
-      {error && <p className="admin-alert" role="alert">{error}</p>}
-      {feedback && <p className="staff-success" role="status">{feedback}</p>}
-      {access===undefined && !error && <p role="status">A consultar acessos…</p>}
-      {access===null && <>
-        <p>Podes convidar uma pessoa para gerir o serviço com a sua própria chave de acesso.</p>
-        <form onSubmit={invite}>
-          <label>Nome da pessoa<input name="displayName" placeholder="Nome e apelido" required maxLength={80} autoComplete="off"/></label>
-          <button disabled={busy}>Criar convite</button>
-        </form>
-        <small>O convite é válido durante 30 minutos. Só fica ativo depois de o autorizares aqui.</small>
-      </>}
-      {access && <>
-        <div className="access-person"><h3>{access.name}</h3><span>{labels[access.state]}</span></div>
-        {access.state==='invited' && <>
-          {link ? <>
-            <p>Envia esta ligação em privado a {access.name}. Só pode ser usada uma vez.</p>
+    <section className="access-grid account-access" aria-label="Gerir pessoas">
+      <div className="access-card">
+        <div className="access-heading"><StaffIcon name="access" size={24}/><h2>{technical?'Acessos ao restaurante':'A minha equipa'}</h2></div>
+        {people && <form onSubmit={event=>{event.preventDefault();void update('invite');}}>
+          <label>Nome da pessoa<input name="displayName" value={name} onChange={e=>setName(e.target.value)} placeholder="Nome e apelido" required maxLength={80} autoComplete="off"/></label>
+          {technical && <label>Perfil<select value={role} onChange={e=>setRole(e.target.value as Access['role'])}>
+            <option value="manager">Funcionário</option>
+            <option value="owner" disabled={hasOwner}>Proprietário{hasOwner?' · já atribuído':''}</option>
+          </select></label>}
+          <button disabled={busy || !name.trim() || (role==='owner' && hasOwner)}>Criar convite</button>
+        </form>}
+        <small>{role==='owner'?'O proprietário pode gerir toda a equipa, os horários e a capacidade da sala.':'Os funcionários gerem reservas e o serviço de sala.'} O convite e a aprovação têm de ficar concluídos em 30 minutos.</small>
+        {error && <p className="admin-alert" role="alert">{error}</p>}
+        {feedback && <p className="staff-success" role="status">{feedback}</p>}
+        <div className="access-person"><h3>Pessoas e convites</h3>
+          <button className="staff-text" disabled={busy} onClick={refresh}><StaffIcon name="refresh" size={16}/>Atualizar lista</button></div>
+        {!people && !error && <p role="status">A consultar acessos…</p>}
+        {people?.length===0 && <p>Ainda não há pessoas convidadas.</p>}
+        {people?.map(p=><article key={p.id} className="team-person">
+          <div className="access-person"><div><h3>{p.name}</h3><small>{profile(p)}</small></div><span>{labels[p.state]}</span></div>
+          {p.state==='invited' && (links[p.id] ? <>
+            <p>Envia esta ligação em privado a {p.name}. Copia-a antes de sair desta página.</p>
             <div className="access-copy">
-              <input aria-label="Ligação de convite" readOnly value={link} ref={input} onFocus={event=>event.target.select()}/>
-              <button onClick={copy}>{copied?'Ligação copiada':'Copiar ligação'}</button>
-            </div>
-          </> : <p>Já existe um convite. Se perdeste a ligação, cancela o convite e cria outro.</p>}
-          <p>Quando a pessoa criar a chave no dispositivo dela, seleciona <strong>Verificar convite</strong>.</p>
-        </>}
-        {access.state==='pending' && access.verification && <>
-          <p>Pede a {access.name} que te diga o número que aparece no ecrã, pessoalmente ou por telefone.</p>
-          <strong className="access-code">{formatCode(access.verification)}</strong>
-          <p>Autoriza apenas se os números coincidirem. Se forem diferentes, cancela o convite.</p>
-        </>}
-        {access.expires_at && <small>Válido até {formatTime(access.expires_at)} · Açores</small>}
-        {active && <>
-          <p>Para iniciar sessão, {access.name} só tem de escolher <strong>Entrar com o dispositivo</strong> na página de gestão.</p>
-          <small>Para desligar apenas um dispositivo, escolhe Terminar sessão na lista acima.</small>
-        </>}
-        <div className="staff-actions">
-          {access.state==='invited' && <button disabled={busy} onClick={()=>setReload(n=>n+1)}><StaffIcon name="refresh"/>Verificar convite</button>}
-          {access.state==='pending' && <button disabled={busy} onClick={()=>{
-            if (window.confirm('Confirmaste com '+access.name+' que os números coincidem? Autorizar a gestão de reservas?'))
-              void update('approve',{id:access.id,verification:access.verification});
-          }}>Autorizar acesso</button>}
-          <button className="staff-outline danger" disabled={busy} onClick={()=>{
-            if (window.confirm(revoke+' de '+access.name+'? Para voltar a entrar será preciso um novo convite.'))
-              void update('revoke',{id:access.id,state:access.state});
-          }}>{revoke}</button>
-        </div>
-      </>}
-    </div>
-    <aside className="access-help">
-      <h3>O que pode fazer a equipa?</h3>
-      <p>Consultar os dados dos clientes, registar contactos, criar, alterar e decidir reservas, organizar a sala e bloquear horários.</p>
-      <h3>Reservado ao proprietário</h3>
-      <p>Gerir acessos, alterar o número de mesas e lugares e consultar as definições de email.</p>
-      <h3>Dispositivo perdido ou troca de pessoa</h3>
-      <p>Revoga o acesso e cria outro convite. A tua chave e o código da aplicação continuam só contigo.</p>
-    </aside>
+              <input aria-label={'Ligação de convite de '+p.name} id={'invite-'+p.id} readOnly value={links[p.id]} onFocus={e=>e.currentTarget.select()}/>
+              <button onClick={()=>copy(p.id)}>{copied===p.id?'Ligação copiada':'Copiar ligação'}</button>
+            </div></> : <p>A aguardar o registo no dispositivo. Se perdeste a ligação, cancela o convite e cria outro.</p>)}
+          {p.state==='pending' && p.verification && <>
+            <p>Pede a {p.name} que te diga o número no ecrã, pessoalmente ou por telefone. Autoriza apenas se os números coincidirem.</p>
+            <strong className="access-code">{formatCode(p.verification)}</strong>
+          </>}
+          {p.expires_at && <small>Válido até {formatTime(p.expires_at)} · Açores</small>}
+          <div className="staff-actions">
+            {p.state==='invited' && <button disabled={busy} onClick={refresh}>Verificar convite</button>}
+            {p.state==='pending' && <button disabled={busy} onClick={()=>update('approve',p)}>Autorizar acesso</button>}
+            <button className="staff-outline danger" disabled={busy} onClick={()=>update('revoke',p)}>{p.state==='active'?'Revogar acesso':'Cancelar convite'}</button>
+          </div>
+        </article>)}
+      </div>
+      <aside className="access-help">
+        <h3>Como convidar</h3>
+        <p>Envia a ligação à pessoa. No telemóvel, ela escolhe <strong>Criar chave de acesso</strong>. Compara o número apresentado nos dois ecrãs antes de autorizar.</p>
+        <h3>Depois da aprovação</h3>
+        <p>Cada pessoa usa <strong>Entrar com o dispositivo</strong> para abrir a gestão com a sua própria chave.</p>
+        {technical && <><h3>Proprietário</h3><p>Podes convidar um proprietário. Ele pode criar e revogar acessos de funcionários. Só tu podes substituir o proprietário.</p></>}
+        <h3>Funcionários</h3><p>Podem gerir reservas, contactos, mesas e bloqueios. Não podem alterar as definições nem convidar outras pessoas.</p>
+        <h3>Dispositivo perdido</h3><p>Revoga o acesso e cria um novo convite. Para desligar um único dispositivo, usa <strong>Terminar sessão</strong>.</p>
+      </aside>
     </section>
+    <SessionList call={call} version={version} account={String(reload)}/>
+    {technical && <OwnerKey call={call} changed={()=>setReload(n=>n+1)} version={version}/>}
   </>;
 }

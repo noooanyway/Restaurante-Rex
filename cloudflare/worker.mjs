@@ -82,6 +82,14 @@ async function searchBookings(db,data,send) {
  return send(200,{bookings:page.results,total:count.results[0].total});
 }
 
+// The restaurant owner inherits service operations. New endpoints remain
+// technical-only unless explicitly delegated here or in the service list.
+const ownerActions = new Set([
+ 'GET /admin/access','POST /admin/access/invite','POST /admin/access/revoke','POST /admin/access/approve',
+ 'GET /admin/backups','GET /admin/settings','PATCH /admin/settings','POST /admin/tables','PATCH /admin/tables',
+ 'GET /admin/email-queue-test',
+]);
+
 export default {
  async scheduled(event,env,ctx){
   ctx.waitUntil(processOutbox(env));
@@ -117,7 +125,7 @@ export default {
   if(requestOrigin!==origin && !(env.ALLOW_LOCAL_TEST==='1'&&allowedOrigin))return send(403,{error:'Origem não autorizada.'});
   let data;try{const body=await request.text();if(body.length>1024)return send(400,{error:'Pedido inválido.'});data=JSON.parse(body)}catch{return send(400,{error:'Pedido inválido.'})}
   if(!await validOwnerPassword(env,data?.password))return send(401,{error:'Credenciais inválidas.'});
-  const session=await issueAdminSession(env,data.code,request.headers.get('User-Agent')||'');if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,...sessionLimits});
+  const session=await issueAdminSession(env,data.code,request.headers.get('User-Agent')||'');if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,role:'admin',name:null,...sessionLimits});
  }
  if(path.startsWith('/admin/passkey/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
@@ -129,14 +137,15 @@ export default {
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
   return sessionRequest(request,env.DB,path,identity,send);
  }
- if(identity.role!=='owner' && !canManage(request.method,path))return send(403,{error:'Função reservada ao proprietário.'});
+ if(identity.role!=='admin' && !canManage(request.method,path) &&
+    !(identity.role==='owner' && ownerActions.has(request.method+' '+path)))return send(403,{error:'Função reservada ao proprietário.'});
  if(path==='/admin/owner-key' || path.startsWith('/admin/owner-key/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
   return ownerKey(request,env,path,send,identity,requestOrigin,ip);
  }
  if(path==='/admin/access'||path.startsWith('/admin/access/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
-  return manageAccess(request,env.DB,path,send);
+  return manageAccess(request,env.DB,path,send,identity);
  }
  if(request.method==='POST'&&path==='/admin/email-test'){
   if(!(await env.ADMIN_LIMIT.limit({key:ip})).success)return send(429,{error:'Aguarde antes de repetir o teste.'});
@@ -158,7 +167,7 @@ export default {
   const test=await env.DB.prepare("SELECT state,created_at,sent_at,last_error FROM gmail_outbox WHERE event='test' ORDER BY id DESC LIMIT 1").first();
   return send(request.method==='POST'?202:200,{enabled,test});
  }
- const actor = identity.role==='manager' ? identity.name : 'Proprietário';
+ const actor = identity.name || 'Administrador técnico';
  const read = ()=>request.json().catch(()=>null);
  if (request.method==='GET' && path==='/admin/backups') return send(200,await backupStatus(env));
  if (request.method==='GET' && path==='/admin/settings') {
@@ -179,7 +188,7 @@ export default {
  if (request.method==='POST' && path==='/admin/manual') return writeBooking(db,await read(),'manual',actor,send,validEmail,validPhone);
  if (request.method==='PATCH' && path==='/admin/edit') return writeBooking(db,await read(),'edit',actor,send,validEmail,validPhone);
  if(request.method==='GET'&&path==='/admin/history'){const id=new URL(request.url).searchParams.get('id')||'';if(!/^[0-9a-f-]{36}$/i.test(id))return send(400,{error:'Reserva inválida.'});const r=await env.DB.prepare('SELECT action,actor,created_at FROM reservation_history WHERE reservation_id=? ORDER BY id DESC LIMIT 100').bind(id).all();return send(200,{history:r.results});}
- if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json();if(identity.role==='manager')d.actor=identity.name}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=? AND walk_in=0').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
+ if(request.method==='POST'&&path==='/admin/contacted'){let d;try{d=await request.json();if(identity.role!=='admin')d.actor=identity.name}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.actor!=='string'||!d.actor.trim()||d.actor.trim().length>80||!['telefone','email','outro'].includes(d.channel))return send(400,{error:'Indica quem contactou e o meio utilizado.'});const r=await env.DB.prepare('INSERT INTO reservation_history(reservation_id,action,actor) SELECT id,?,? FROM reservations WHERE id=? AND walk_in=0').bind('Cliente contactado por '+d.channel,d.actor.trim(),d.id).run();return r.meta.changes?send(201,{ok:true}):send(404,{error:'Reserva não encontrada.'});}
  if(request.method==='GET'&&path==='/admin/blocks'){const date=new URL(request.url).searchParams.get('date')||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return send(400,{error:'Data inválida.'});const rows=await env.DB.prepare('SELECT id,date,start,end,reason FROM schedule_blocks WHERE date=? ORDER BY start').bind(date).all();return send(200,{blocks:rows.results});}
  if (request.method==='POST' && path==='/admin/blocks') return block(db,await read(),send);
  if(request.method==='POST'&&path==='/admin/unblock'){let d;try{d=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(typeof d.id!=='string')return send(400,{error:'Bloqueio inválido.'});const r=await env.DB.prepare('DELETE FROM schedule_blocks WHERE id=?').bind(d.id).run();return r.meta.changes?send(200,{ok:true}):send(404,{error:'Bloqueio não encontrado.'});}
@@ -215,7 +224,7 @@ export default {
   env.DB.prepare('SELECT count(*) AS total FROM reservations'),hoursStatement(env.DB),
   env.DB.prepare('SELECT start,end FROM schedule_blocks WHERE date=? ORDER BY start').bind(date)
  ]);
- return send(200,{settings:decodeHours(schedule.results[0]),bookings:bookings.results,blocks:blocks.results,tables:tables.results,deliveryFailures:identity.role==='owner'?delivery.results:[],
+ return send(200,{settings:decodeHours(schedule.results[0]),bookings:bookings.results,blocks:blocks.results,tables:tables.results,deliveryFailures:identity.role!=='manager'?delivery.results:[],
   truncated:id===null && bookings.results.length<count.results[0].total});
 }};
 
