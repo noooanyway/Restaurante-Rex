@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { menu, menuEn } from '@/data/restaurant';
 import { Island, Sardine } from './Engravings';
-import MenuEtching from './MenuEtching';
+import MenuEtching, { MenuPaper } from './MenuEtching';
 import { Icon } from './Icons';
 import Telephone from './Telephone';
 import { useLanguage } from './Language';
@@ -40,7 +40,8 @@ export default function Menu() {
     window.history.replaceState(window.history.state, '', fragment(id));
   }
 
-  return <section id="ementa" lang={english ? 'en' : 'pt-PT'} className="food-menu furna-width" aria-labelledby="menu-title">
+  return <section id="ementa" lang={english ? 'en' : 'pt-PT'} className="food-menu" aria-labelledby="menu-title">
+    <MenuPaper/>
     <header className="menu-masthead">
       <div className="menu-heading">
         <Sardine/>
