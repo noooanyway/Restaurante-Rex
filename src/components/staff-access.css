@@ -1,11 +1,19 @@
 .device-entry { display:grid; gap:12px; min-width:0 }
-.login-form form + .device-entry { border-top:1px solid var(--line); padding-top:20px; margin-top:24px; gap:6px }
+.login-form .switch-login { width:100%; margin-top:18px }
+.login-form .profile-hint { padding-top:18px; border-top:1px solid var(--line) }
+.login-card .login-form { align-self:center }
+.login-form .device-entry small { line-height:1.55 }
 .staff-person { font-size:.95rem; font-weight:600; padding:5px 12px }
 .access-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr); gap:clamp(20px,4vw,56px); max-width:1080px; align-items:start }
 .access-card { display:grid; gap:19px; background:white; padding:clamp(18px,3vw,34px); border-radius:16px; border:1px solid var(--line); min-width:0; grid-template-columns:minmax(0,1fr) }
 .access-card form,.access-copy { display:flex; flex-wrap:wrap; gap:12px; align-items:end }
 .access-card form label,.access-copy input { flex:1 1 14rem }
 .access-heading,.access-person { display:flex; align-items:center; gap:12px }
+.owner-key { max-width:1080px; margin-bottom:22px; gap:14px }
+.owner-key > button { justify-self:start }
+.owner-key form p { width:100% }
+.owner-key small { display:block; margin-top:6px }
+.owner-key .device-entry { justify-items:start }
 .access-heading { border-bottom:1px solid var(--line); padding-bottom:18px }
 .access-person { justify-content:space-between; flex-wrap:wrap }
 .access-person span { border-radius:8px; padding:6px 11px; font-size:.9rem; color:var(--accent); background:var(--acid); font-weight:600 }

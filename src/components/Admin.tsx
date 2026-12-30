@@ -15,7 +15,7 @@ import FloorPlan from './FloorPlan';
 import TableAgenda from './TableAgenda';
 import ScheduleBlocks from './ScheduleBlocks';
 import { clock, displayDate, message, shift, today, type Booking, type Call, type Snapshot } from './staff';
-import { DeviceEntry, OwnerAccess } from './StaffAccess';
+import { DeviceEntry, OwnerAccess, OwnerFields } from './StaffAccess';
 import { useShift, type EndReason, type Login, type Shift } from './useShift';
 import { forgetShift, profileChanged, readPage, readShift, rememberPage, rememberShift } from './shiftStorage';
 import { BackupHealth, RequestAlerts } from './Operations';
@@ -56,10 +56,14 @@ export default function Admin() {
   const [shift,setShift] = useState<Shift>();
   const [recovery,setRecovery] = useState<'checking'|'unavailable'|'done'>('checking');
   const [retry,setRetry] = useState(0);
+  const [useCode,setUseCode] = useState(false);
   const current = useRef('');
-  async function enter(data:Login) {
+  async function enter(data:Login, method:'device'|'code'='device') {
     const started = Date.now();
     const saved = await rememberShift(data.session,data.expiresIn);
+    // This preference only chooses which controls to show. It grants no access.
+    setUseCode(method==='code');
+    try { localStorage.setItem('furna.gestao.metodo',method); } catch { /* Optional. */ }
     current.current = data.session;
     setShift({...data,started,temporary:!saved});
     setInvitation('');
@@ -73,6 +77,7 @@ export default function Admin() {
     let cancelled = false;
     async function restore() {
       let denied = false;
+      try { setUseCode(localStorage.getItem('furna.gestao.metodo')==='code'); } catch { /* Optional. */ }
       try {
         const token = await readShift();
         if (cancelled) return;
@@ -132,10 +137,17 @@ export default function Admin() {
       window.removeEventListener('pageshow',show);
     };
   },[retry,invitation]);
+  useEffect(()=>{
+    if (recovery!=='unavailable') return;
+    const retryOnline = ()=>{setRecovery('checking');setRetry(n=>n+1);};
+    window.addEventListener('online',retryOnline);
+    return ()=>window.removeEventListener('online',retryOnline);
+  },[recovery]);
   const logout = useCallback((reason:EndReason='exit')=>{
     if (!shift || current.current!==shift.session) return;
     current.current = '';
     forgetShift();
+    try { setUseCode(localStorage.getItem('furna.gestao.metodo')==='code'); } catch { /* Optional. */ }
     setShift(undefined);
     const notices = {
       idle:'Painel bloqueado após 30 minutos sem atividade. Volta a entrar para continuar.',
@@ -156,7 +168,7 @@ export default function Admin() {
     setError('');
     try {
       const data = await request('/admin/login', 'POST', { password: form.get('password'), code: form.get('code') });
-      await enter(data);
+      await enter(data,'code');
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
@@ -171,7 +183,7 @@ export default function Admin() {
         <p>Santo António · Pico, Açores</p>
       </div>
       <div className="login-form">
-        <span className="staff-eyebrow">{invitation?'Convite da Furna':'Proprietário'}</span>
+        <span className="staff-eyebrow">{invitation?'Convite da Furna':'Área privada'}</span>
         <h1>{invitation?'Acesso à equipa':'Gestão de reservas'}</h1>
         {recovery==='checking' ? <p role="status">A verificar a sessão…</p> :
         recovery==='unavailable' ? <div className="device-entry">
@@ -179,18 +191,21 @@ export default function Admin() {
           <button onClick={()=>{setRecovery('checking');setRetry(n=>n+1);}}>Tentar novamente</button>
           <button className="staff-text" onClick={()=>{forgetShift();setRecovery('done');}}>Esquecer sessão neste navegador</button>
         </div> : <>
-        {!invitation && <form onSubmit={login}>
-          <label>Chave de acesso<input type="password" name="password" autoComplete="current-password" required /></label>
-          <label>Código da aplicação<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required />
-            <small>Usa o código atual da aplicação de autenticação.</small>
-          </label>
+        {!invitation && useCode ? <form onSubmit={login}>
+          <OwnerFields/>
           <button disabled={busy}>{busy ? 'A entrar…' : 'Entrar no painel'}<Icon name="arrow"/></button>
-        </form>}
-        <DeviceEntry call={request} invitation={invitation} busy={busy} setBusy={setBusy} report={setError}
+          <small>Para ativares a entrada rápida, abre <strong>Definições → Acessos</strong> depois de entrares.</small>
+        </form> : <DeviceEntry call={request} invitation={invitation} busy={busy} setBusy={setBusy} report={setError}
           close={()=>{setInvitation('');setError('');}}
-          enter={enter}/>
-        {!invitation && <p className="profile-hint">A sessão mantém-se neste navegador até 8 horas e bloqueia após 30 minutos sem atividade. Num equipamento partilhado, usa <strong>Sair</strong> no fim do turno.</p>}
+          enter={enter}/>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
+        {!invitation && <>
+          <button type="button" className="staff-outline switch-login" disabled={busy}
+            onClick={()=>{setUseCode(!useCode);setError('');}}>
+            <StaffIcon name={useCode?'device':'access'} size={18}/>{useCode?'Usar o dispositivo':'Proprietário · Chave e código'}
+          </button>
+          <p className="profile-hint">Podes fechar e voltar a abrir este separador. A sessão dura até 8 horas e bloqueia após 30 minutos sem atividade. Num computador partilhado, usa <strong>Sair</strong> no fim do turno.</p>
+        </>}
         </>}
         <a className="staff-link" href="../">Voltar ao site</a>
       </div>

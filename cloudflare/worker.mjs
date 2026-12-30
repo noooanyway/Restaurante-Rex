@@ -2,15 +2,13 @@ import { cleanExpiredReservations, privacyStatus } from './privacy.mjs';
 import { scheduledBackup, backupStatus } from './backup.mjs';
 import { availability, block, assign, service, walkIn, extendVisit, writeBooking, room, hours, saveHours,
   hoursStatement, decodeHours, nowAtFurna, validDay, live } from './room.mjs';
-import { issueAdminSession, adminIdentity, sessionLimits, sessionRequest } from './admin-auth.mjs';
-import { canManage, manageAccess, passkey } from './staff-access.mjs';
+import { issueAdminSession, adminIdentity, sessionLimits, sessionRequest, validOwnerPassword } from './admin-auth.mjs';
+import { canManage, manageAccess, ownerKey, passkey } from './staff-access.mjs';
 import { deliveryError, sendNotification } from './email.mjs';
 // ADMIN_TOKEN is configured as a Cloudflare secret, never in this file.
 const origin = 'https://noooanyway.github.io';
-const enc = new TextEncoder();
 const validEmail=v=>typeof v==='string'&&v.length<=254&&/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(v);
 const validPhone=v=>typeof v==='string'&&/^\+?[\d\s()-]{7,30}$/.test(v)&&v.replace(/\D/g,'').length>=7&&v.replace(/\D/g,'').length<=15;
-async function sameSecret(a,b){if(!a||!b)return false;const [x,y]=await Promise.all([crypto.subtle.digest('SHA-256',enc.encode(a)),crypto.subtle.digest('SHA-256',enc.encode(b))]);const x8=new Uint8Array(x),y8=new Uint8Array(y);let difference=0;for(let i=0;i<x8.length;i++)difference|=x8[i]^y8[i];return difference===0;}
 
 function adminBookings(db, today, date, id, search) {
  // Only scan history for the recent list, selected day and upcoming work.
@@ -118,7 +116,7 @@ export default {
   if(!(await env.ADMIN_LIMIT.limit({key:ip})).success)return send(429,{error:'Demasiadas tentativas. Aguarde e volte a tentar.'});
   if(requestOrigin!==origin && !(env.ALLOW_LOCAL_TEST==='1'&&allowedOrigin))return send(403,{error:'Origem não autorizada.'});
   let data;try{const body=await request.text();if(body.length>1024)return send(400,{error:'Pedido inválido.'});data=JSON.parse(body)}catch{return send(400,{error:'Pedido inválido.'})}
-  if(typeof data.password!=='string'||data.password.length>512||!await sameSecret(data.password,env.ADMIN_TOKEN))return send(401,{error:'Credenciais inválidas.'});
+  if(!await validOwnerPassword(env,data?.password))return send(401,{error:'Credenciais inválidas.'});
   const session=await issueAdminSession(env,data.code,request.headers.get('User-Agent')||'');if(!session)return send(401,{error:'Credenciais inválidas.'});return send(200,{session,...sessionLimits});
  }
  if(path.startsWith('/admin/passkey/')){
@@ -132,6 +130,10 @@ export default {
   return sessionRequest(request,env.DB,path,identity,send);
  }
  if(identity.role!=='owner' && !canManage(request.method,path))return send(403,{error:'Função reservada ao proprietário.'});
+ if(path==='/admin/owner-key' || path.startsWith('/admin/owner-key/')){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  return ownerKey(request,env,path,send,identity,requestOrigin,ip);
+ }
  if(path==='/admin/access'||path.startsWith('/admin/access/')){
   if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
   return manageAccess(request,env.DB,path,send);

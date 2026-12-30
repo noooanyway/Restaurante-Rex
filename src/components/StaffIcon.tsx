@@ -1,4 +1,5 @@
 const paths = {
+  device:'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 8v2m8-2v2m-4-1v4h-1m-3 2q4 4 8 0',
   bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0M12 2V1',
   close:'M6 6l12 12M6 18 18 6',
   hours:'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 7v5l4 2M4 3l-2 2M20 3l2 2',

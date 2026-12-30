@@ -2,7 +2,7 @@
 // while loading rows, and never restore old sessions, staff passkeys or pending mail.
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
-import { verifyArchive } from './backup.mjs';
+import { verifyArchive, omitted } from './backup.mjs';
 
 function identifier(value) {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw Error('Identificador inesperado');
@@ -29,7 +29,7 @@ export function verifySql(sql, expected={}) {
       if (db.prepare('SELECT count(*) AS n FROM '+identifier(name)).get().n!==count)
         throw Error('Contagem incorreta');
     }
-    for (const table of ['admin_sessions','staff_access','staff_challenges','owner_login','notification_outbox']) {
+    for (const table of omitted) {
       if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table) &&
           db.prepare('SELECT 1 FROM '+identifier(table)+' LIMIT 1').get()) throw Error('Acessos antigos na cópia');
     }

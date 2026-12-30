@@ -2,8 +2,9 @@ import { base64url } from 'jose';
 
 const retentionDays = 14;
 const required = ['reservations','dining_tables','schedule_blocks','reservation_history','table_positions'];
-// Never restore a revoked manager, a running session or an old delivery queue.
-const omitted = new Set(['admin_sessions','staff_access','staff_challenges','owner_login','notification_outbox']);
+// Never restore a revoked credential, an open challenge, a running session or an old delivery queue.
+export const omitted = new Set(['admin_sessions','staff_access','staff_challenges','owner_login','notification_outbox',
+  'owner_passkey','owner_enrolments','passkey_logins']);
 const schemaSql = `SELECT type,name,sql FROM sqlite_schema WHERE sql IS NOT NULL
   AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB '_d1_*'
   ORDER BY rowid`;

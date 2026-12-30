@@ -25,7 +25,17 @@
   row-gap:clamp(2.2rem,3.8vw,3.5rem); position:relative;
 }
 .courses::before { content:''; position:absolute; inset:0 50% 0 auto; border-left:1px solid var(--line) }
-.food-menu section { break-inside:avoid; display:flex; flex-direction:column }
+.food-menu section { break-inside:avoid; display:flex; flex-direction:column; position:relative; isolation:isolate }
+.menu-etching {
+  position:absolute; z-index:-1; pointer-events:none; user-select:none;
+  color:var(--accent); opacity:.135; width:24%; right:12%; top:5%; transform:rotate(15deg);
+}
+.motif-entradas { width:32%; right:12%; top:9%; transform:rotate(18deg) }
+.motif-vegetariano { width:26%; right:8%; top:-4%; transform:rotate(-25deg) }
+.motif-peixe { width:36%; right:11%; top:4%; transform:rotate(-26deg) }
+.motif-carne { width:27%; right:18%; top:48%; transform:rotate(-105deg) }
+.motif-sobremesas { right:11%; top:47%; width:22%; transform:rotate(19deg) }
+@media (forced-colors:active) { .menu-etching { display:none } }
 .food-menu ul { flex:1; display:flex; flex-direction:column; justify-content:space-between }
 .food-menu h3 { display:flex; align-items:center; gap:1rem; font-size:clamp(2.35rem,3.3vw,2.95rem); font-style:italic; letter-spacing:-.025em; color:var(--accent); margin-bottom:1.35rem }
 .food-menu h3::after { content:''; flex:1; height:6px; background:radial-gradient(circle at 3px center,var(--gold) 2.3px,transparent 2.7px),linear-gradient(90deg,var(--gold),transparent) 13px center / calc(100% - 13px) 1px no-repeat }
@@ -53,6 +63,8 @@
   .food-menu li p { font-size:.97rem }
 }
 @media screen and (max-width:780px) {
+  .menu-etching { max-width:7rem; opacity:.115 }
+  .menu-etching:is(.motif-peixe,.motif-entradas) { max-width:10rem }
   .menu-masthead { grid-template-columns:1fr 1fr; gap:.35rem }
   .menu-heading { grid-column:1/-1 }
   .menu-heading .sardine { width:5.25rem; margin-bottom:.35rem }
@@ -66,6 +78,7 @@
   .food-menu li+li { margin-top:1.15rem }
   .food-menu li div { gap:.45rem }
   .menu-notes { margin-top:2rem }
+  .menu-phone .phone-cost { display:block }
 }
 @media screen and (max-width:380px) {
   .categories button { margin-inline:.12rem; font-size:.91rem }
@@ -90,6 +103,7 @@
   .paper-heading span::after { content:''; flex:1; border-top:.6pt solid var(--gold) }
   .paper-heading span:last-child { flex-direction:row-reverse }
   .food-menu .courses { gap:7mm 15mm }
+  .menu-etching { color:#405d53; opacity:.15 }
   .food-menu h3 { font-size:23pt; margin-bottom:3.5mm; gap:4mm }
   .food-menu h4 { font-size:11.5pt; line-height:1.22 }
   .food-menu strong { font-size:10pt }

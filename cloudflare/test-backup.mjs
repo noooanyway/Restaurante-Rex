@@ -18,6 +18,9 @@ try {
   source.db.exec(`INSERT INTO reservations(id,name,phone,date,time,status,people,table_ids,email)
     VALUES('test','Nome de teste','900000000','2030-01-11','12:15','pending',2,'[1]','teste@example.test');
     INSERT INTO admin_sessions VALUES('revogada',NULL,'PC',1,2,1,1);
+    INSERT INTO owner_passkey VALUES(1,'dono','chave','publica',1,1);
+    INSERT INTO owner_enrolments VALUES('revogada','desafio','dono','local',1);
+    INSERT INTO passkey_logins VALUES('entrada','dono',NULL,'local',1);
     INSERT INTO staff_access(slot,id,name,state,credential_id,public_key)
     VALUES (1,'conta','Teste','active','chave','chave');
     INSERT INTO schedule_blocks(id,date,start,end,reason) VALUES('a','2030-02-02','12:00','13:00','Férias');`);
@@ -36,6 +39,8 @@ try {
     assert.equal(restored.prepare('SELECT count(*) AS n FROM reservation_history').get().n,1);
     assert.equal(restored.prepare('SELECT count(*) AS n FROM admin_sessions').get().n,0);
     assert.equal(restored.prepare('SELECT count(*) AS n FROM staff_access').get().n,0);
+    for (const table of ['owner_passkey','owner_enrolments','passkey_logins'])
+      assert.equal(restored.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
     assert.equal(restored.prepare("SELECT count(*) AS n FROM gmail_outbox WHERE state='queued'").get().n,0);
     restored.exec("UPDATE reservations SET status='approved' WHERE id='test'");
     assert.equal(restored.prepare('SELECT count(*) AS n FROM reservation_history').get().n,2);

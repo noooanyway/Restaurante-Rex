@@ -5,14 +5,14 @@ import { message, timeZone, type Call } from './staff';
 import StaffIcon from './StaffIcon';
 import SessionList from './SessionList';
 
-type Manager = { session:string; name:string; expiresIn:number; idleSeconds:number };
+import type { Login } from './useShift';
 type Access = {
   id:string; name:string; state:'invited'|'pending'|'active';
   expires_at:number|null; last_login:number|null; verification:string|null;
 };
 type Result = {access:Access|null;token?:string};
 type EntryProps = {
-  call:Call; invitation:string; close:()=>void; enter:(manager:Manager)=>Promise<void>;
+  call:Call; invitation:string; close:()=>void; enter:(data:Login)=>Promise<void>;
   busy:boolean; setBusy:(value:boolean)=>void; report:(text:string)=>void;
 };
 const unsupported = 'Abre esta página no Safari, Chrome ou Edge atualizado, num dispositivo com bloqueio de ecrã.';
@@ -49,7 +49,9 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
       } else {
         const result = await call('/admin/passkey/login-options','POST',{}) as {options:PublicKeyCredentialRequestOptionsJSON};
         const response = await startAuthentication({optionsJSON:result.options});
-        await enter(await call('/admin/passkey/login','POST',{response}) as Manager);
+        const data = await call('/admin/passkey/login','POST',{response}) as Login & {role:string};
+        if (!(data.role==='owner' || (data.role==='manager' && data.name))) throw Error('Acesso indisponível. Tenta novamente.');
+        await enter(data);
       }
     } catch (err) {
       report(err instanceof Error && ['WebAuthnError','NotAllowedError','AbortError','InvalidStateError','SecurityError'].includes(err.name)
@@ -73,16 +75,125 @@ export function DeviceEntry({call,invitation,close,enter,busy,setBusy,report}:En
       <h2>A aguardar aprovação</h2>
       <strong className="access-code">{formatCode(verification)}</strong>
       <p>Mostra este número ao proprietário ou confirma-o por telefone. Quando autorizar o acesso, já podes entrar.</p>
-    </> : <span className="staff-eyebrow">Equipa convidada</span>}
-    <button type="button" className={verification?'':'staff-outline'} onClick={proceed} disabled={busy}>
-      <StaffIcon name="access"/>Entrar com o dispositivo
+    </> : <p>Usa o rosto, a impressão digital ou o PIN do dispositivo onde guardaste a tua chave.</p>}
+    <button type="button" onClick={proceed} disabled={busy}>
+      <StaffIcon name="device"/>{busy?'A confirmar…':'Entrar com o dispositivo'}
     </button>
-    <small>Usa a chave guardada no teu telemóvel ou computador.</small>
+    {!verification && <small>Para entrar no computador com o telemóvel, escolhe a opção de usar outro dispositivo.</small>}
   </div>;
+}
+
+export function OwnerFields() {
+  return <>
+    <input type="hidden" name="username" value="Proprietário" autoComplete="username"/>
+    <label>Chave do proprietário
+      <input type="password" name="password" autoComplete="current-password" maxLength={512} required/>
+    </label>
+    <label>Código da aplicação
+      <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required/>
+    </label>
+  </>;
+}
+
+type KeyState = {active:boolean;createdAt?:number};
+function OwnerKey({call,changed,version}:{call:Call;changed:()=>void;version:number}) {
+  const [key,setKey] = useState<KeyState|null>();
+  const [action,setAction] = useState<'add'|'remove'>();
+  const [options,setOptions] = useState<PublicKeyCredentialCreationOptionsJSON>();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [retry,setRetry] = useState(0);
+  useEffect(()=>{
+    if (action) return;
+    let active=true;
+    call('/admin/owner-key').then(data=>{
+      if (active) setKey(data as KeyState);
+    }).catch(()=>{if (active) setKey(null);});
+    return ()=>{active=false;};
+  },[call,version,action,retry]);
+
+  function finish(state:KeyState) {
+    setKey(state);
+    setAction(undefined);
+    setOptions(undefined);
+    setNotice(state.active ? 'Entrada rápida ativa. Da próxima vez, escolhe «Entrar com o dispositivo».'
+      : 'Entrada rápida desativada. As outras sessões do proprietário foram encerradas.');
+    try { localStorage.setItem('furna.gestao.metodo',state.active?'device':'code'); } catch { /* Optional. */ }
+    changed();
+  }
+  async function verify(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !action) return;
+    const form=new FormData(event.currentTarget);
+    const code=event.currentTarget.elements.namedItem('code');
+    const credentials={password:form.get('password'),code:form.get('code')};
+    setBusy(true);
+    setError('');
+    try {
+      if (action==='remove') {
+        finish(await call('/admin/owner-key/revoke','POST',credentials) as KeyState);
+      } else {
+        const result=await call('/admin/owner-key/options','POST',credentials) as {options:PublicKeyCredentialCreationOptionsJSON};
+        setOptions(result.options);
+      }
+    } catch (err) {
+      if (code instanceof HTMLInputElement) {code.value='';code.focus();}
+      setError(message(err));
+    } finally {setBusy(false);}
+  }
+
+  // Start the native prompt from a direct click, including on mobile Safari.
+  async function register() {
+    if (!options || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response=await startRegistration({optionsJSON:options});
+      finish(await call('/admin/owner-key/register','POST',{response}) as KeyState);
+    } catch(err) {
+      setOptions(undefined);
+      setAction(undefined);
+      setError(err instanceof Error && ['WebAuthnError','NotAllowedError','AbortError','InvalidStateError','SecurityError'].includes(err.name)
+        ? 'O dispositivo não concluiu o registo. Podes repetir a ativação quando quiseres.' : message(err));
+    } finally {setBusy(false);}
+  }
+  return <section className="access-card owner-key" aria-labelledby="owner-device">
+    <div className="access-person"><h2 id="owner-device">Entrada rápida do proprietário</h2>
+      {key && <span>{key.active?'Ativa':'Por configurar'}</span>}</div>
+    {key===undefined ? <p role="status">A verificar a configuração…</p> : !key ? <p>A entrada rápida está indisponível. Usa a chave e o código.
+      {' '}<button className="staff-text" onClick={()=>{setKey(undefined);setRetry(n=>n+1);}}>Verificar novamente</button></p>
+    : !action ? <>
+      {key.active ? <p>Usa <strong>Entrar com o dispositivo</strong> no início do turno. A chave do proprietário e o código continuam disponíveis para recuperação.
+        {key.createdAt && <small>Ativada em {formatTime(key.createdAt)} · Açores</small>}</p>
+      : <p>Entra com o PIN, o rosto ou a impressão digital. Guarda a chave num dispositivo pessoal ao qual só tu tenhas acesso.</p>}
+      <button className={key.active?'staff-outline danger':''} onClick={()=>{
+        setError('');setNotice('');
+        if (!key.active && !browserSupportsWebAuthn()) return setError(unsupported);
+        setAction(key.active?'remove':'add');
+      }}><StaffIcon name="device"/>{key.active?'Desativar entrada rápida':'Ativar entrada rápida'}</button>
+    </> : <>
+      {options ? <div className="device-entry">
+        <p>Guarda a chave do proprietário no teu dispositivo pessoal e confirma o desbloqueio.</p>
+        <button disabled={busy} onClick={register}><StaffIcon name="device"/>{busy?'A ativar…':'Guardar no dispositivo'}</button>
+      </div> : <form onSubmit={verify}>
+        <p>{action==='remove'?'A chave guardada deixa de dar acesso e as outras sessões do proprietário serão encerradas.'
+          :'Confirma que és o proprietário com a tua chave e o código atual da aplicação.'}</p>
+        <OwnerFields/>
+        <button disabled={busy} className={action==='remove'?'destructive':''}>
+          {busy?'A verificar…':action==='remove'?'Confirmar desativação':'Verificar e continuar'}
+        </button>
+      </form>}
+      <button className="staff-text" disabled={busy} onClick={()=>{setAction(undefined);setOptions(undefined);setError('');}}>Cancelar</button>
+    </>}
+    {notice && <p className="staff-success" role="status">{notice}</p>}
+    {error && <p className="admin-alert" role="alert">{error}</p>}
+  </section>;
 }
 
 const labels = {invited:'Convite criado',pending:'Por autorizar',active:'Ativo'};
 export function OwnerAccess({call,version}:{call:Call;version:number}) {
+  const [sessionRevision,setSessionRevision] = useState(0);
   const [access,setAccess] = useState<Access|null>();
   const [inviteLink,setInviteLink] = useState<{id:string;url:string}>();
   const [copied,setCopied] = useState(false);
@@ -142,7 +253,8 @@ export function OwnerAccess({call,version}:{call:Call;version:number}) {
   const active = access?.state==='active';
   const revoke = active?'Revogar acesso':'Cancelar convite';
   return <>
-    <SessionList call={call} version={version} account={active?access.id:undefined}/>
+    <OwnerKey call={call} changed={()=>setSessionRevision(n=>n+1)} version={version}/>
+    <SessionList key={sessionRevision} call={call} version={version} account={active?access.id:undefined}/>
     <section className="access-grid">
     <div className="access-card">
       <div className="access-heading"><StaffIcon name="access" size={26}/><h2>Gestão de reservas</h2></div>

@@ -18,7 +18,7 @@ function deviceLabel(agent='') {
   return [browser,platform].filter(Boolean).join(' · ');
 }
 
-async function start(env, staffId, agent) {
+async function start(env, staffId, agent, ownerKeyId) {
   const id = crypto.randomUUID();
   const issued = Math.floor(Date.now()/1000);
   const expires = issued+SHIFT_SECONDS;
@@ -26,15 +26,22 @@ async function start(env, staffId, agent) {
     .setProtectedHeader({alg:'HS256'}).setIssuer('furna-admin').setAudience('furna-admin')
     .setJti(id).setIssuedAt(issued).setExpirationTime(expires).sign(encoder.encode(env.ADMIN_SESSION_SECRET));
   const db = env.DB;
+  // A credential can be revoked while WebAuthn is verifying the assertion.
+  // Recheck the eligible account atomically with issuing the session.
+  const eligible = ownerKeyId
+    ? 'EXISTS (SELECT 1 FROM owner_passkey WHERE id=?)'
+    : staffId ? "EXISTS (SELECT 1 FROM staff_access WHERE id=? AND state='active')" : '1';
+  const guard = ownerKeyId || staffId;
   const [,created] = await db.batch([
     db.prepare('DELETE FROM admin_sessions WHERE NOT ('+live+')'),
     db.prepare(`INSERT INTO admin_sessions (id,staff_id,device,started_at,expires_at,last_activity,seen_at)
-      SELECT ?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS
-        (SELECT 1 FROM staff_access WHERE id=? AND state='active')`)
-      .bind(id,staffId,deviceLabel(agent),issued,expires,issued,issued,staffId,staffId),
+      SELECT ?,?,?,?,?,?,? WHERE ${eligible}`)
+      .bind(id,staffId,deviceLabel(agent),issued,expires,issued,issued,...(guard ? [guard] : [])),
     staffId
       ? db.prepare("UPDATE staff_access SET last_login=? WHERE id=? AND state='active'").bind(issued,staffId)
-      : db.prepare('INSERT INTO owner_login(slot,last_login) VALUES(1,?) ON CONFLICT(slot) DO UPDATE SET last_login=excluded.last_login').bind(issued),
+      : db.prepare(`INSERT INTO owner_login(slot,last_login)
+          SELECT 1,? WHERE EXISTS (SELECT 1 FROM admin_sessions WHERE id=?)
+          ON CONFLICT(slot) DO UPDATE SET last_login=excluded.last_login`).bind(issued,id),
   ]);
   return created.meta.changes ? token : null;
 }
@@ -44,13 +51,31 @@ export function issueManagerSession(env, id, agent) {
   return start(env,id,agent);
 }
 
-export async function issueAdminSession(env, code, agent) {
-  if (!configured(env) || !/^\d{6}$/.test(code || '')) return null;
+export function issueOwnerKeySession(env, id, agent) {
+  if (!id || !configured(env)) throw Error('Acesso indisponível.');
+  return start(env,null,agent,id);
+}
+
+export async function validOwnerPassword(env, password) {
+  if (!env.ADMIN_TOKEN || typeof password!=='string' || !password || password.length>512) return false;
+  const [submitted,expected] = await Promise.all([password,env.ADMIN_TOKEN]
+    .map(value=>crypto.subtle.digest('SHA-256',encoder.encode(value))));
+  const a = new Uint8Array(submitted), b = new Uint8Array(expected);
+  let difference=0;
+  for (let i=0;i<a.length;i++) difference|=a[i]^b[i];
+  return difference===0;
+}
+
+export function validOwnerCode(env, code) {
+  if (!configured(env) || typeof code!=='string' || !/^\d{6}$/.test(code)) return false;
   try {
     const totp = new TOTP({secret:Secret.fromBase32(env.ADMIN_TOTP_SECRET),algorithm:'SHA1',digits:6,period:30});
-    if (totp.validate({token:code,window:1})===null) return null;
-  } catch { return null; }
-  return start(env,null,agent);
+    return totp.validate({token:code,window:1})!==null;
+  } catch { return false; }
+}
+
+export async function issueAdminSession(env, code, agent) {
+  return validOwnerCode(env,code) ? start(env,null,agent) : null;
 }
 
 export async function adminIdentity(env, token) {

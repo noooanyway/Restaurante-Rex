@@ -1,6 +1,6 @@
 # Furna — Guia de operação
 
-Revisto em 28/12/2026. Este guia substitui o estado antigo do ROADMAP.md.
+Revisto em 30/12/2026. Este guia substitui o estado antigo do ROADMAP.md.
 
 [Site](https://noooanyway.github.io/Restaurante-Rex/) · [Reservas](https://noooanyway.github.io/Restaurante-Rex/reservas/) · [Gestão](https://noooanyway.github.io/Restaurante-Rex/gestao/)
 
@@ -58,6 +58,15 @@ Em **Definições → Horários → Regras de reserva** o proprietário configur
 
 O cliente vê a hora de expiração no recibo. Se o prazo terminar fora de serviço, a decisão pode passar para 30 minutos depois da próxima abertura, sem ultrapassar o início da visita. Um pedido expirado deixa de ocupar a mesa. Se ainda for necessário, verifica a sala e cria um novo pedido. O prazo gravado em cada pedido mantém-se quando as regras mudam.
 
+## Ativar a entrada rápida do proprietário
+
+1. Abre **Gestão → Proprietário · Chave e código** e entra como habitualmente.
+2. Em **Definições → Acessos**, escolhe **Ativar entrada rápida**. Confirma a tua chave e o código atual da aplicação e escolhe **Verificar e continuar**.
+3. Seleciona **Guardar no dispositivo** e confirma com o rosto, impressão digital ou PIN. Usa um dispositivo e uma conta pessoais. Não guardes a chave do proprietário no perfil partilhado do restaurante.
+4. Da próxima vez, escolhe **Entrar com o dispositivo**. Se o navegador abrir primeiro o formulário, escolhe **Usar o dispositivo**. O navegador recorda o último método utilizado. A chave fica disponível após o fim do turno, enquanto a sessão continua limitada a 8 horas e bloqueia após 30 minutos de inatividade.
+
+Guarda a chave original e o acesso à aplicação de códigos. Para trocar ou remover o dispositivo, abre **Acessos → Desativar entrada rápida** e confirma com esses dois dados. Esta ação encerra as outras sessões do proprietário. Apaga também a chave antiga no gestor de palavras-passe. Uma mudança de domínio ou um restauro das cópias da aplicação requer nova ativação.
+
 ## Ver quem está ligado ou terminar uma sessão
 
 1. Como proprietário, abre **Definições → Acessos → Sessões**. No telemóvel, abre primeiro **Menu**.
@@ -97,7 +106,7 @@ O proprietário deve consultar **Definições → Cópias de segurança** no in�
 ## Manutenção e incidentes
 
 - Se a disponibilidade falhar, confirma por telefone com a equipa antes de garantir um lugar. O contacto da Furna é 925 204 024 (chamada para a rede móvel nacional) ou furna.restaurante00@gmail.com.
-- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-010.sql`. Não repetir as migrações.
+- O site está no GitHub Pages. Um push para main aciona o fluxo do site. A API e as bases D1 estão na Cloudflare. O Worker é publicado separadamente. A base ativa já recebeu as migrações até `migration-011.sql`. Não repetir as migrações.
 - Se for necessário interromper pedidos públicos, um responsável técnico deve publicar `ENABLE_PUBLIC_BOOKINGS=false` no Worker e confirmar a resposta HTTP 503 no envio público. A gestão mantém um acesso próprio.
 - As chaves de acesso estão associadas a `noooanyway.github.io`. Apenas projetos de confiança devem ser publicados nessa origem. Planeia um novo registo se mudares de domínio.
 

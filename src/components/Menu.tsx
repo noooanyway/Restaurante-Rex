@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { menu, menuEn } from '@/data/restaurant';
 import { Island, Sardine } from './Engravings';
+import MenuEtching from './MenuEtching';
 import { Icon } from './Icons';
 import Telephone from './Telephone';
 import { useLanguage } from './Language';
@@ -67,6 +68,7 @@ export default function Menu() {
     <div className={active ? 'courses single-course' : 'courses'}>
       {sections.map(section => <section key={section.id}
         className={active && active !== section.id ? 'filtered-out' : undefined}>
+        <MenuEtching course={section.id}/>
         <h3>{section.category}</h3>
         <ul>{section.dishes.map(dish => <li key={dish.name + dish.ingredients}>
           <div><h4>{dish.name}</h4><span className="leader"/><strong>{dish.price}</strong></div>

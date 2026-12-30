@@ -51,6 +51,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\cloudflare\backup-encr
 
 **Não importes SQL sobre a base ativa.** Pede ao responsável técnico que suspenda novas gravações, envios e rotação de cópias, preserve a base atual e selecione a última cópia íntegra anterior ao problema.
 
+Se a cópia for anterior à entrada rápida, aplica também `cloudflare/migration-011.sql` na base recuperada, após a importação e antes de servir pedidos. As cópias da aplicação excluem os acessos e as sessões. O proprietário deve entrar com a chave e o código, ativar novamente a entrada rápida e voltar a convidar a equipa.
+
 1. Verifica e recupera a cópia como indicado acima. Define `$ficheiro` com o caminho completo do ficheiro `.dpapi` escolhido e `$destino` com um novo caminho `.sql` numa pasta privada, fora do repositório e de pastas sincronizadas.
 2. Só para o restauro real, executa `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\cloudflare\restore-encrypted.ps1 -BackupFile $ficheiro -OutputFile $destino`. O SQL contém dados pessoais em claro.
 3. Importa o SQL numa base D1 **nova e vazia**, isolada do serviço público. O ficheiro já contém o esquema. Confere a integridade, os horários, as reservas e as mesas. Reconcilia alterações posteriores à cópia, volta a aplicar as eliminações e o prazo de conservação em vigor antes da abertura e verifica o acesso do proprietário.
