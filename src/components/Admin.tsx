@@ -321,8 +321,6 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
     window.scrollTo({top:0, behavior:'instant'});
   }
   async function open(id:string) {
-    const current = snapshot?.bookings.find(b => b.id === id);
-    if (current) return setDialog(current);
     setBusy(true);
     try {
       const result = await call('/admin?id='+encodeURIComponent(id)) as Snapshot;
@@ -361,7 +359,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
   const {bookings=[], tables=[], deliveryFailures=[]} = snapshot || {};
   const taskCounts = {
     pending: bookings.filter(b=>b.status==='pending' && b.date >= today()).length,
-    contact: bookings.filter(b=>b.needs_contact).length,
+    contact: bookings.filter(b=>b.needs_contact || b.unread_replies).length,
   };
   function navItem(key:View) {
     const badge = key==='pending' || key==='contact' ? taskCounts[key] : 0;
@@ -438,6 +436,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         {busy && <p role="status" className="staff-loading">A atualizar…</p>}
         {notice && <p role="status" className="staff-success">{notice}</p>}
         {error && <p role="alert" className="admin-alert">{error}</p>}
+        {snapshot?.mailAuthorizationFailed && <p className="staff-notice" role="status"><strong>O Gmail precisa de nova autorização.</strong> Até o administrador confirmar o envio, contacta os clientes por telefone e regista cada contacto.</p>}
         {snapshot && <>
           {isList(view) && <ServiceList call={call} refresh={refresh} tables={tables} blocks={snapshot.blocks} startBooking={startBooking}
             print={<PrintService date={date} owner={!manager} updated={updated} bookings={bookings} blocks={snapshot.blocks}/>}
@@ -464,7 +463,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         <button className="staff-outline" onClick={()=>navigate('pending')}>Por aprovar · {taskCounts.pending}</button>
         <p>Abre o pedido, lê as notas e verifica as mesas. Aprova ou recusa. Se precisares de esclarecimentos, liga ao cliente antes de decidir.</p>
         <button className="staff-outline" onClick={()=>navigate('contact')}>Por contactar · {taskCounts.contact}</button>
-        <p>Avisa o cliente por telefone ou email. Escolhe Registar contacto, confirma o nome e guarda. Não assumas que o cliente recebeu um email automático.</p>
+        <p>Confere o estado do email na ficha. Se falhar, liga ao cliente e escolhe Registar contacto. O estado enviado indica que o Gmail aceitou a mensagem.</p>
         <strong>Durante o serviço</strong>
         <p>Um grupo sem marcação? Escolhe Sentar sem reserva, indica as pessoas, a duração e as mesas. A sala mostra as chegadas em atraso e possíveis conflitos com o próximo grupo.</p>
         <p>Abre a reserva do dia e regista a chegada. Quando o grupo se sentar, escolhe Sentar grupo. No fim, usa Concluir e libertar. Só regista uma falta após a hora prevista e depois de confirmares com a equipa.</p>
@@ -475,7 +474,7 @@ function Dashboard({shift:sessionInfo, logout}: {shift:Shift;logout:(reason?:End
         <a className="staff-link" href="../manual-furna.pdf" target="_blank" rel="noreferrer">Abrir manual ilustrado (PDF)</a>
       </div>
     </StaffDialog>}
-    {(dialog==='new'||typeof dialog==='object') && <BookingSheet settings={snapshot?.settings} actor={name ?? undefined} initial={dialog==='new'?undefined:dialog} date={date} call={call} tables={tables} plan={dialog==='new'?plan:undefined}
+    {(dialog==='new'||typeof dialog==='object') && <BookingSheet authorizationFailed={snapshot?.mailAuthorizationFailed} emailEnabled={snapshot?.emailEnabled} settings={snapshot?.settings} actor={name ?? undefined} initial={dialog==='new'?undefined:dialog} date={date} call={call} tables={tables} plan={dialog==='new'?plan:undefined}
       close={()=>setDialog(undefined)} openFloor={openFloor} saved={saved}/>}
   </main>;
 }

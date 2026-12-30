@@ -25,7 +25,11 @@ export async function capture(query) {
       !required.every(name=>tables.includes(name)) || !rows.every(Array.isArray))
     throw Error('Esquema em alteração ou incompleto');
   const data = Object.fromEntries(tables.map((name,i)=>[name,rows[i]]));
+  for (const visit of data.reservations) {
+    if ('notify_expiry' in visit) visit.notify_expiry=0;
+  }
   for (const mail of data.gmail_outbox || []) {
+    if ('reply_hash' in mail) mail.reply_hash=null;
     if (mail.state==='queued' || mail.state==='sending') mail.state='superseded';
   }
   const text = JSON.stringify({version:1,schema,data});

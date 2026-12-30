@@ -303,7 +303,7 @@ export default function ReservationRequest() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 30000);
     try {
-      const payload = { date, time, people, name, phone, email, children: group.children,
+      const payload = { date, time, people, name, phone, email, language:english?'en':'pt', children: group.children,
         babies: group.babies, chair, message: read('message'),settingsVersion:offeredHours?.version };
       const response = await fetch(`${api}/bookings`, {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
@@ -448,7 +448,7 @@ export default function ReservationRequest() {
                 aria-invalid={error === 'name'} aria-describedby={error === 'name' ? 'booking-error' : undefined} /></label>
               <label>{text.phone}<input required type="tel" name="phone" autoComplete="tel" maxLength={30}
                 aria-invalid={error === 'phone'} aria-describedby={error === 'phone' ? 'booking-error' : undefined} /></label>
-              <label>Email<input required type="email" name="email" autoComplete="email" maxLength={254}
+              <label>{english?'Email (required)':'Email (obrigatório)'}<input required type="email" name="email" autoComplete="email" maxLength={254}
                 aria-invalid={error === 'email'} aria-describedby={error === 'email' ? 'booking-error' : undefined} /></label>
               <label>{text.message}
                 <textarea name="message" rows={3} maxLength={2000} placeholder={text.placeholder} />

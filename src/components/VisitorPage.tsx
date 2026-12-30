@@ -8,6 +8,7 @@ import { VisitorFooter } from './Visit';
 const destinations = {
   home: ['ementa', 'Saltar para a ementa', 'Skip to the menu'],
   reservas: ['pedido', 'Saltar para o pedido', 'Skip to the reservation form'],
+  responder: ['resposta', 'Saltar para a resposta', 'Skip to the reply form'],
   privacidade: ['privacidade', 'Saltar para a informação de privacidade', 'Skip to the privacy notice'],
 };
 type Props = { page: VisitorPageId; children: ReactNode };

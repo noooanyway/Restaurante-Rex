@@ -18,7 +18,7 @@ const clock = n => padded(Math.floor(n/60))+':'+padded(n%60);
 const dayOfWeek = date => new Date(date+'T12:00:00Z').getUTCDay();
 const addDays = (date,days) => new Date(Date.parse(date+'T00:00Z')+86400000*days).toISOString().slice(0,10);
 const asMinutes = field => '(CAST(substr('+field+',1,2) AS INTEGER)*60+CAST(substr('+field+',4,2) AS INTEGER))';
-const validId = id=>typeof id==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+export const validId = id=>typeof id==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const bad = send => send(400,{error:'Verifica a data, o horário e os dados do pedido.'});
 const conflict = send => send(409,{error:'A reserva ou a disponibilidade mudou. Atualiza a sala e confirma os lugares.'});
 const changed = send => send(409,{error:'O horário do restaurante mudou. Atualiza os horários antes de continuar.'});
@@ -221,7 +221,7 @@ async function fingerprint(d) {
 
 export async function writeBooking(db,d,mode,actor,send,validEmail,validPhone) {
   const edit=mode==='edit',publicForm=mode==='public';
-  if (!d || !validDay(d.date) || !validTime(d.time) || !Number.isInteger(d.people) || d.people<1 || d.people>48 ||
+  if (!d || (d.language!==undefined && !['pt','en'].includes(d.language)) || !validDay(d.date) || !validTime(d.time) || !Number.isInteger(d.people) || d.people<1 || d.people>48 ||
       [d.children,d.babies].some(n=>!(edit && n===undefined) && (!Number.isInteger(n)||n<0 || n>47)) ||
       (d.chair!==undefined && typeof d.chair!=='boolean') ||
       (edit?!validId(d.id):(!validEmail(d.email)||!validPhone(d.phone)||typeof d.name!=='string'||!d.name.trim()||
@@ -276,11 +276,11 @@ export async function writeBooking(db,d,mode,actor,send,validEmail,validPhone) {
   }
   const id=crypto.randomUUID();
   const res=await db.prepare(selection+` INSERT INTO reservations
-    (id,date,time,name,phone,people,children,babies,chair,message,status,table_ids,email,duration,changed_by,request_key,request_hash,expires_at,created_at)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,json_group_array(id),?,?,?,?,?,?,? FROM chosen
+    (id,date,time,name,phone,people,children,babies,chair,message,status,table_ids,email,duration,changed_by,request_key,request_hash,expires_at,created_at,mail_language,notify_expiry)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,json_group_array(id),?,?,?,?,?,?,?,?,? FROM chosen
     HAVING coalesce(sum(seats),0)>=? ON CONFLICT DO NOTHING`)
     .bind(...args,id,d.date,d.time,d.name.trim(),d.phone,d.people,d.children,d.babies,d.chair?1:0,d.message,status,d.email,
-      duration,actor,key,hash,expires,Math.floor(nowMs/1000),d.people).run();
+      duration,actor,key,hash,expires,Math.floor(nowMs/1000),d.language??'pt',Number(publicForm),d.people).run();
   if (!res.meta.changes) return await replay() || send(409,{error:'Sem mesas suficientes neste horário. Atualiza a disponibilidade.'});
   return send(201,{id,status,expires_at:expires});
 }

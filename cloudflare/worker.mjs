@@ -4,10 +4,10 @@ import { availability, block, assign, service, walkIn, extendVisit, writeBooking
   hoursStatement, decodeHours, nowAtFurna, validDay, live } from './room.mjs';
 import { issueAdminSession, adminIdentity, sessionLimits, sessionRequest, validOwnerPassword } from './admin-auth.mjs';
 import { canManage, manageAccess, ownerKey, passkey } from './staff-access.mjs';
-import { deliveryError, sendNotification } from './email.mjs';
+import { deliveryError, sendNotification, validEmail } from './email.mjs';
+import { canSuggest, conversation, customerReply, makeReplyLink } from './conversation.mjs';
 // ADMIN_TOKEN is configured as a Cloudflare secret, never in this file.
 const origin = 'https://noooanyway.github.io';
-const validEmail=v=>typeof v==='string'&&v.length<=254&&/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(v);
 const validPhone=v=>typeof v==='string'&&/^\+?[\d\s()-]{7,30}$/.test(v)&&v.replace(/\D/g,'').length>=7&&v.replace(/\D/g,'').length<=15;
 
 function adminBookings(db, today, date, id, search) {
@@ -16,10 +16,11 @@ function adminBookings(db, today, date, id, search) {
   recent AS (SELECT id FROM reservations ORDER BY date DESC,time,id LIMIT 500),
   candidates AS (
    SELECT id FROM recent
+   UNION SELECT reservation_id FROM gmail_outbox WHERE replied_at IS NOT NULL AND handled_by IS NULL
    UNION SELECT id FROM reservations WHERE date=? OR date>=?
   )`;
  const priority = id || search ? '' : `WHERE date=? OR (date>=? AND status='pending')
-  OR needs_contact=1 OR id IN (SELECT id FROM recent)`;
+  OR needs_contact=1 OR unread_replies>0 OR id IN (SELECT id FROM recent)`;
  // History IDs resolve events in the same second. An initial phone booking
  // has no status change, but a later change to its schedule needs a call.
  const query = db.prepare(`WITH ${candidates}, flagged AS (
@@ -27,13 +28,25 @@ function adminBookings(db, today, date, id, search) {
    CASE WHEN r.status='pending' AND r.expires_at<=unixepoch() THEN 'expired' ELSE r.status END AS status,
    r.table_ids,r.duration,r.service_state,r.service_start,r.service_end,r.walk_in,r.created_at,r.expires_at,c.actor AS contacted_by,c.created_at AS contacted_at,
    substr(c.action,length('Cliente contactado por ')+1) AS contact_channel,
-   CASE WHEN r.date>=? AND r.service_state IS NULL AND r.status IN ('approved','rejected','cancelled') AND EXISTS (
+   (SELECT count(*) FROM gmail_outbox g WHERE g.reservation_id=r.id AND g.replied_at IS NOT NULL AND g.handled_by IS NULL) AS unread_replies,
+   coalesce((SELECT max(g.id) FROM gmail_outbox g WHERE g.reservation_id=r.id AND g.event<>'pending'),0) AS last_mail_id,
+   r.mail_language,r.customer_note,r.suggested_time,m.id AS mail_id,m.event AS mail_event,
+   CASE WHEN m.state='sending' AND m.next_attempt_at<=unixepoch() THEN 'uncertain' ELSE m.state END AS mail_state,
+   m.sent_at AS mail_sent_at,m.created_at AS mail_created_at,m.last_error AS mail_error,
+   CASE WHEN r.date>=? AND r.service_state IS NULL AND r.status IN ('approved','rejected','cancelled') AND m.state IS NOT 'sent' AND EXISTS (
     SELECT 1 FROM reservation_history h
     WHERE h.reservation_id=r.id AND h.id>coalesce(c.id,0)
      AND (h.action GLOB ('Estado: * → ' || r.status)
        OR (r.status='approved' AND h.action='Data, hora ou grupo alterados'))
    ) THEN 1 ELSE 0 END AS needs_contact
   FROM candidates p JOIN reservations r ON r.id=p.id
+  LEFT JOIN gmail_outbox m ON m.id=(
+    SELECT id FROM gmail_outbox WHERE reservation_id=r.id AND event IN ('receipt','approved','rejected','cancelled','changed','expired')
+    ORDER BY id DESC LIMIT 1
+  ) AND json_extract(m.payload,'$.email')=r.email AND json_extract(m.payload,'$.status')=
+    CASE WHEN r.status='pending' AND r.expires_at<=unixepoch() THEN 'expired' ELSE r.status END
+    AND json_extract(m.payload,'$.date')=r.date AND json_extract(m.payload,'$.time')=r.time
+    AND json_extract(m.payload,'$.people')=r.people
   LEFT JOIN reservation_history c ON c.id=(
    SELECT id FROM reservation_history WHERE reservation_id=r.id
     AND action GLOB 'Cliente contactado por *' ORDER BY id DESC LIMIT 1
@@ -82,6 +95,29 @@ async function searchBookings(db,data,send) {
  return send(200,{bookings:page.results,total:count.results[0].total});
 }
 
+// A decision and its email snapshot are written atomically by gmail_status.
+async function decideBooking(request,db,actor,send) {
+  const d=await request.json().catch(()=>null);
+  if (!['approved','rejected','cancelled'].includes(d?.status) || typeof d.id!=='string' ||
+      (d.note!==undefined && (typeof d.note!=='string' || d.note.length>500 || /[\p{Cc}]/u.test(d.note.replace(/[\n\r]/g,'')))) ||
+      (d.suggestion!=null && (d.status!=='rejected' || typeof d.suggestion!=='string' || !/^\d\d:\d\d$/.test(d.suggestion))))
+    return send(400,{error:'Verifica a decisão, a hora e a mensagem para o cliente (máximo de 500 caracteres).'});
+  const previous=d.status==='cancelled'?'approved':'pending';
+  const note=d.note?.trim() || null;
+  const visit=await db.prepare('SELECT date,time,people,email,status,mail_language FROM reservations WHERE id=?').bind(d.id).first();
+  const conflict=()=>send(409,{error:'A reserva mudou ou expirou. Fecha a ficha e confirma os dados antes de decidir.'});
+  if (!visit || visit.status!==previous || (d.expected &&
+      ['date','time','people','email'].some(k=>d.expected[k]!==visit[k]))) return conflict();
+  if ((note || d.suggestion) && !visit.email) return send(400,{error:'Falta o email do cliente.'});
+  if (d.suggestion && !await canSuggest(db,visit,d.id,d.suggestion))
+    return send(409,{error:'A hora sugerida já não está disponível. Escolhe outra ou retira a sugestão.'});
+  const result=await db.prepare(`UPDATE reservations SET status=?,changed_by=?,customer_note=?,suggested_time=?
+    WHERE id=? AND status=? AND date=? AND time=? AND people=? AND email IS ?
+      AND service_state IS NULL AND (status<>'pending' OR expires_at IS NULL OR expires_at>unixepoch())`)
+    .bind(d.status,actor,note,d.suggestion??null,d.id,previous,visit.date,visit.time,visit.people,visit.email).run();
+  return result.meta.changes?send(200,{ok:true}):conflict();
+}
+
 // The restaurant owner inherits service operations. New endpoints remain
 // technical-only unless explicitly delegated here or in the service list.
 const ownerActions = new Set([
@@ -112,6 +148,11 @@ export default {
  const db=env.DB;
  if(path==='/settings' && request.method==='GET')return send(200,{settings:await hours(db)});
  if(path==='/availability' && request.method==='GET')return availability(db,query,false,send);
+ if(path==='/booking-reply' && request.method==='POST'){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  if(!(await env.BOOKING_LIMIT.limit({key:'reply:'+ip})).success)return send(429,{error:'Aguarde e tente mais tarde.'});
+  return customerReply(db,request,send);
+ }
  if(path==='/bookings'&&request.method==='POST'){
   if(!(await env.BOOKING_LIMIT.limit({key:ip})).success)return send(429,{error:'Demasiados pedidos. Tente mais tarde.'});
   if(request.headers.get('Origin')!==origin && !(env.ALLOW_LOCAL_TEST==='1'&&allowedOrigin))return send(403,{error:'Origem não autorizada.'});
@@ -169,6 +210,10 @@ export default {
  }
  const actor = identity.name || 'Administrador técnico';
  const read = ()=>request.json().catch(()=>null);
+ if(path==='/admin/conversation'){
+  if(!allowedOrigin)return send(403,{error:'Origem não autorizada.'});
+  return conversation(request,env,actor,send);
+ }
  if (request.method==='GET' && path==='/admin/backups') return send(200,await backupStatus(env));
  if (request.method==='GET' && path==='/admin/settings') {
   const history=await db.prepare('SELECT actor,settings,created_at FROM settings_history ORDER BY id DESC LIMIT 10').all();
@@ -206,7 +251,7 @@ export default {
   const result=await env.DB.prepare("UPDATE dining_tables SET seats=?,active=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM reservations r,json_each(r.table_ids) j WHERE j.value=dining_tables.id AND (r.status='approved' OR (r.status='pending' AND (r.expires_at IS NULL OR r.expires_at>unixepoch()))) AND r.date>=date('now','-1 day'))").bind(d.seats,d.active?1:0,d.id).run();if(!result.meta.changes)return send(409,{error:'Mesa não encontrada ou com reservas ativas. Reatribui primeiro as reservas.'});return send(200,{ok:true});
  }
  if(request.method==='POST'&&path==='/admin/tables'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!Number.isInteger(data.seats)||data.seats<1||data.seats>20)return send(400,{error:'Capacidade inválida.'});await env.DB.prepare('INSERT INTO dining_tables(seats) VALUES (?)').bind(data.seats).run();return send(201,{ok:true});}
- if(request.method==='PATCH'&&path==='/admin/bookings'){let data;try{data=await request.json()}catch{return send(400,{error:'Pedido inválido.'})}if(!['approved','rejected','cancelled'].includes(data.status)||typeof data.id!=='string')return send(400,{error:'Estado inválido.'});const previous=data.status==='cancelled'?'approved':'pending';const result=await env.DB.prepare("UPDATE reservations SET status=?,changed_by=? WHERE id=? AND status=? AND service_state IS NULL AND (status<>'pending' OR expires_at IS NULL OR expires_at>unixepoch())").bind(data.status,actor,data.id,previous).run();if(!result.meta.changes)return send(409,{error:'Pedido inexistente ou já alterado.'});return send(200,{ok:true});}
+ if(request.method==='PATCH'&&path==='/admin/bookings')return decideBooking(request,db,actor,send);
  if(request.method!=='GET'||path!=='/admin')return send(404,{error:'Não encontrado.'});
  const params=new URL(request.url).searchParams;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Atlantic/Azores'}).format(new Date());
@@ -214,7 +259,7 @@ export default {
  const day=new Date(date+'T12:00:00Z');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(day.getTime())||day.toISOString().slice(0,10)!==date)return send(400,{error:'Data inválida.'});
  if(id!==null&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return send(400,{error:'Reserva inválida.'});
- const [bookings,tables,delivery,count,schedule,blocks]=await env.DB.batch([
+ const [bookings,tables,delivery,count,schedule,blocks,mailHealth]=await env.DB.batch([
   adminBookings(env.DB,today,date,id?.toLowerCase()),
   env.DB.prepare('SELECT id,seats,active FROM dining_tables ORDER BY id'),
   env.DB.prepare(`SELECT id,reservation_id,event,attempts,last_error,state FROM gmail_outbox
@@ -222,23 +267,53 @@ export default {
   AND (state IN ('failed','uncertain') OR (state='queued' AND last_error IS NOT NULL) OR (state='sending' AND next_attempt_at<=unixepoch()))
   ORDER BY id DESC LIMIT 100`),
   env.DB.prepare('SELECT count(*) AS total FROM reservations'),hoursStatement(env.DB),
-  env.DB.prepare('SELECT start,end FROM schedule_blocks WHERE date=? ORDER BY start').bind(date)
+  env.DB.prepare('SELECT start,end FROM schedule_blocks WHERE date=? ORDER BY start').bind(date),
+  env.DB.prepare(`SELECT last_error LIKE 'A autorização do Gmail%' AS invalid FROM gmail_outbox
+    WHERE state='sent' OR last_error LIKE 'A autorização do Gmail%'
+    ORDER BY coalesce(sent_at,created_at) DESC,id DESC LIMIT 1`)
  ]);
- return send(200,{settings:decodeHours(schedule.results[0]),bookings:bookings.results,blocks:blocks.results,tables:tables.results,deliveryFailures:identity.role!=='manager'?delivery.results:[],
+ return send(200,{mailAuthorizationFailed:!!mailHealth.results[0]?.invalid,emailEnabled:env.ENABLE_EMAILS==='true',settings:decodeHours(schedule.results[0]),bookings:bookings.results,blocks:blocks.results,tables:tables.results,deliveryFailures:identity.role!=='manager'?delivery.results:[],
   truncated:id===null && bookings.results.length<count.results[0].total});
 }};
 
 // Gmail has no send idempotency key: interrupted sends require manual inspection.
 export async function processOutbox(env){
  if(env.ENABLE_EMAILS!=='true')return;
- await env.DB.prepare("UPDATE gmail_outbox SET state='superseded' WHERE state='queued' AND event<>'pending' AND EXISTS (SELECT 1 FROM gmail_outbox newer WHERE newer.reservation_id=gmail_outbox.reservation_id AND newer.id>gmail_outbox.id AND newer.event<>'pending')").run();
+ // Only new online requests opt in. In a single transaction, issue the
+ // expiry notice once, even if an earlier cron invocation is still running.
+ const due="status='pending' AND notify_expiry=1 AND expires_at<=?";
+ const stamp=Math.floor(Date.now()/1000);
+ await env.DB.batch([
+  env.DB.prepare(`INSERT INTO gmail_outbox(reservation_id,event,payload)
+    SELECT id,'expired',json_object('id',id,'email',email,'language',mail_language,'date',date,'time',time,
+      'people',people,'status','expired') FROM reservations WHERE ${due} AND email<>''`).bind(stamp),
+  env.DB.prepare('UPDATE reservations SET notify_expiry=0 WHERE '+due).bind(stamp)
+ ]);
+ await env.DB.prepare(`UPDATE gmail_outbox SET state='superseded' WHERE state='queued'
+   AND (event='pending' OR json_extract(payload,'$.status')='pending')
+   AND EXISTS(SELECT 1 FROM reservations r WHERE r.id=gmail_outbox.reservation_id
+     AND (r.status<>'pending' OR r.expires_at<=unixepoch()))`).run();
+ await env.DB.prepare("UPDATE gmail_outbox SET state='superseded' WHERE state='queued' AND event<>'pending' AND EXISTS (SELECT 1 FROM gmail_outbox newer WHERE newer.reservation_id=gmail_outbox.reservation_id AND newer.id>gmail_outbox.id AND newer.event NOT IN ('pending','message'))").run();
  await env.DB.prepare("UPDATE gmail_outbox SET state='uncertain',last_error='Envio interrompido: confirmar no Gmail' WHERE state='sending' AND next_attempt_at<=unixepoch()").run();
  for(let i=0;i<8;i++){
-  const item=await env.DB.prepare("UPDATE gmail_outbox SET state='sending',attempts=attempts+1,next_attempt_at=unixepoch()+600 WHERE id=(SELECT id FROM gmail_outbox WHERE state='queued' AND next_attempt_at<=unixepoch() ORDER BY id LIMIT 1) RETURNING id,event,payload,attempts").first();
+  // Check again when claiming work, since a newer decision can arrive mid-batch.
+  const item=await env.DB.prepare(`UPDATE gmail_outbox SET state='sending',attempts=attempts+1,next_attempt_at=unixepoch()+600
+    WHERE id=(SELECT q.id FROM gmail_outbox q WHERE q.state='queued' AND q.next_attempt_at<=unixepoch()
+      AND (q.event='pending' OR NOT EXISTS (SELECT 1 FROM gmail_outbox newer WHERE newer.reservation_id=q.reservation_id
+        AND newer.id>q.id AND newer.event NOT IN ('pending','message')))
+      ORDER BY q.id LIMIT 1) RETURNING id,event,payload,attempts`).first();
   if(!item)break;
   try{
-   const result=await sendNotification(env,item.event,JSON.parse(item.payload));
-   try{await env.DB.prepare("UPDATE gmail_outbox SET state=?,sent_at=unixepoch(),last_error=NULL WHERE id=?").bind(result.skipped?'skipped':'sent',item.id).run();}catch{throw {uncertain:true}}
+   const payload=JSON.parse(item.payload);
+   const link=['test','pending'].includes(item.event)?null:await makeReplyLink(payload.language);
+   if (link) payload.replyUrl=link.url;
+   const result=await sendNotification(env,item.event,payload);
+   try {
+    await env.DB.prepare(`UPDATE gmail_outbox SET state=?,sent_at=unixepoch(),last_error=NULL,
+      reply_hash=CASE WHEN EXISTS (SELECT 1 FROM reservations r WHERE r.id=gmail_outbox.reservation_id
+        AND r.email=json_extract(gmail_outbox.payload,'$.email')) THEN ? END WHERE id=?`)
+      .bind(result.skipped?'skipped':'sent',link?.digest??null,item.id).run();
+   } catch {throw {uncertain:true}}
   }catch(error){
    const finalAttempt=item.event==='test'||item.attempts>=5;
    const state=error.uncertain?'uncertain':finalAttempt?'failed':'queued';

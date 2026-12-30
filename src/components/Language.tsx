@@ -2,11 +2,12 @@
 
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 
-export type VisitorPageId = 'home' | 'reservas' | 'privacidade';
+export type VisitorPageId = 'home' | 'reservas' | 'privacidade' | 'responder';
 
 const titles = {
   home: ['Furna — Restaurante e Esplanada', 'Furna — Restaurant & Terrace'],
   reservas: ['Reservar mesa · Furna', 'Book a table · Furna'],
+  responder: ['Responder à Furna', 'Reply to Furna'],
   privacidade: ['Privacidade das reservas · Furna', 'Reservation privacy notice · Furna'],
 };
 const key = 'furna-language';

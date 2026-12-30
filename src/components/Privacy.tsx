@@ -27,6 +27,9 @@ export default function Privacy() {
         ? 'We use your name, mobile number, email address, reservation date and time, and the number of adults, children and babies in your party to manage your request, plan seating and contact you. We need these details to handle online requests. We process them to take the steps you ask us to take before a reservation and to provide the service.'
         : 'Usamos o nome, o telemóvel, o email, a data, a hora e a composição do grupo para gerir o pedido, organizar a sala e contactar quem reserva. Precisamos destes dados para tratar de pedidos online. O tratamento tem por base as diligências pedidas antes da reserva e a prestação do serviço.'}</p>
       <p>{english
+        ? 'We send updates by email. Replies sent through the link in a message are stored with your reservation for the same period. If you reply by email instead, your message goes to Furna’s Gmail inbox.'
+        : 'Enviamos informações sobre o pedido por email. As respostas enviadas pelo link da mensagem ficam na ficha da reserva pelo mesmo prazo. Se responder diretamente ao email, a mensagem chega à caixa do Gmail da Furna.'}</p>
+      <p>{english
         ? 'The message is optional. Only include what we need to arrange your visit. Please avoid sharing health information or other people’s personal details. If you have questions about allergens, speak directly to our team.'
         : 'A mensagem é opcional. Indique apenas o necessário para organizar a visita. Evite escrever dados de saúde ou informações pessoais de terceiros. Para dúvidas sobre alergénios, fale diretamente com a equipa.'}</p>
       <p>{english

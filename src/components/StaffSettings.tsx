@@ -3,7 +3,7 @@ import { bookingConfig } from '@/data/booking';
 import { message, timeZone, count, type Call, type Snapshot, type Table } from './staff';
 const mailEvents: Record<string, string> = {
   receipt: 'Receção do pedido', pending: 'Aviso ao restaurante', approved: 'Confirmação',
-  rejected: 'Recusa', cancelled: 'Cancelamento', changed: 'Alteração', test: 'Teste',
+  rejected: 'Recusa', cancelled: 'Cancelamento', changed: 'Alteração', test: 'Teste', message: 'Mensagem da equipa', expired:'Prazo terminado',
 };
 
 type Save = (path: string, method: string, values: object, success: string) => Promise<void>;
@@ -74,7 +74,8 @@ function EmailSettings({technical, call, version, refresh}: {technical:boolean; 
     <div className="staff-group">
       <h3>Quem recebe os avisos com o Gmail ativo?</h3>
       <p>Quando chega um pedido pelo site, a Furna recebe um aviso e o cliente recebe um comprovativo do pedido. A mesa fica pendente até à aprovação.</p>
-      <p>Ao aprovar, recusar ou cancelar, o sistema envia a decisão ao cliente. Nas reservas criadas por telefone, confirma a marcação durante a chamada.</p>
+      <p>O cliente recebe a decisão, um aviso se o pedido expirar e as alterações da visita ou dos contactos. Uma reserva por telefone recebe também a confirmação por email. As notas internas e a distribuição de mesas ficam na gestão.</p>
+      <p>Para combinar outra hora sem recusar o pedido, abre a ficha e escolhe «Propor outra hora ou escrever». As respostas pelo link ficam em «Por contactar». Consulta também o Gmail para respostas diretas.</p>
     </div>
   </section>;
 }

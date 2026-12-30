@@ -6,11 +6,12 @@ import { GroupFields, group as readGroup, type GroupPlan } from './BookingFields
 import {Icon} from './Icons';
 import StaffIcon from './StaffIcon';
 
+import { mailLabel } from './BookingEmail';
 export type ListView = 'service' | 'pending' | 'contact' | 'all';
 const empty = {
   service: 'Ainda não há reservas para este dia.',
   pending: 'Não há pedidos por aprovar.',
-  contact: 'Não há decisões por comunicar.',
+  contact: 'Não há respostas nem contactos pendentes.',
   all: 'Ainda não há reservas.',
 };
 type Props = {
@@ -34,7 +35,9 @@ function BookingRow({booking: b, open, openFloor}: {booking: Booking} & Pick<Pro
           {b.babies > 0 && <span>{count(b.babies, 'bebé')}</span>}
           {!!b.chair && <span>Cadeira de bebé</span>}
           {!!b.message && <span className="row-note"><StaffIcon name="note" size={15}/>Notas</span>}
-          {!!b.needs_contact && <span className="row-note">Por contactar</span>}
+          {!!b.unread_replies && <strong className="row-note"><StaffIcon name="emails" size={15}/>Resposta do cliente</strong>}
+          {b.status!=='expired' && mailLabel(b) && <span className="row-note">{mailLabel(b)}</span>}
+          {!!b.needs_contact && !mailLabel(b) && <span className="row-note">Por contactar</span>}
         </span>
       </span>
       <span className="row-count"><StaffIcon name="people" size={18}/>{b.people}<span className="sr-only"> pessoas</span></span>
@@ -78,7 +81,7 @@ export default function ServiceList({view, bookings, date, truncated, open, open
   },[remote,call,key,offset,revision,bookings]);
 
   const base = bookings.filter(b => dayView ? b.date === date : view === 'pending' ? b.status === 'pending' && b.date >= today()
-    : view === 'contact' ? b.needs_contact : true);
+    : view === 'contact' ? b.needs_contact || b.unread_replies : true);
   const confirmed = base.filter(b => b.status === 'approved' && b.service_state!=='no_show');
   const lunch = confirmed.filter(b => serviceOf(b.time)==='lunch');
   const dinner = confirmed.filter(b => serviceOf(b.time)==='dinner');
@@ -160,7 +163,7 @@ export default function ServiceList({view, bookings, date, truncated, open, open
       </div>}
     </>}
     {view === 'pending' && <p className="list-lead">Estes pedidos já ocupam mesas. Abre cada pedido para verificar os detalhes e decidir.</p>}
-    {view === 'contact' && <p className="list-lead">Avisa cada cliente da decisão mais recente. Na ficha, escolhe <strong>Registar contacto</strong> para retirar a reserva desta lista.</p>}
+    {view === 'contact' && <p className="list-lead">Abre a ficha para ler as respostas dos clientes e marcá-las como tratadas. Se o email falhar, liga ao cliente e escolhe <strong>Registar contacto</strong>.</p>}
     {archived && <p className="list-lead">Pesquisa em todo o histórico ou escolhe uma data para consultar esse dia.</p>}
     <div className="list-tools">
       <label className="search-reservations"><span className="sr-only">Pesquisar</span><StaffIcon name="search"/>

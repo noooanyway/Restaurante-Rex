@@ -69,7 +69,7 @@ export function ContactFields({b}: {b?: Contact}) {
   </>;
 }
 
-async function availability(call: Call, date: string, id?: string) {
+export async function availability(call: Call, date: string, id?: string) {
   // Only the server can exclude this group and account for actual occupancy.
   const query = new URLSearchParams({date});
   if (id) query.set('id',id);

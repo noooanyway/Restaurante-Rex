@@ -13,6 +13,7 @@ const managerActions = new Set([
   'GET /admin/table-agenda', 'GET /admin/floor', 'POST /admin/manual', 'POST /admin/contacted',
   'POST /admin/blocks', 'POST /admin/unblock', 'POST /admin/position', 'PATCH /admin/edit',
   'PATCH /admin/contact', 'PATCH /admin/assign', 'PATCH /admin/bookings',
+  'GET /admin/conversation', 'PATCH /admin/conversation', 'POST /admin/conversation',
 ]);
 export const canManage = (method,path) => managerActions.has(method+' '+path);
 

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { defaultHours, minutes, type ServiceHours } from '../data/serviceHours';
 import { ContactFields, GroupFields, contact, group, type GroupPlan } from './BookingFields';
 import type { Table } from './staff';
+import Conversation from './Conversation';
+import { CustomerEmail, DecisionEmail } from './BookingEmail';
 import ReservationHistory from './ReservationHistory';
 import StaffDialog from './StaffDialog';
 import StaffIcon from './StaffIcon';
@@ -10,6 +12,8 @@ import { useBookingRequestId } from './useBookingRequestId';
 
 type Props = {
   initial?: Booking;
+  emailEnabled?:boolean;
+  authorizationFailed?:boolean;
   tables: Table[];
   plan?: GroupPlan;
   actor?: string;
@@ -20,11 +24,10 @@ type Props = {
   openFloor: (booking: Booking) => void;
   saved: (id: string, date: string) => Promise<Booking | undefined>;
 };
-const decisions = { approved: 'Aprovar', rejected: 'Recusar', cancelled: 'Cancelar' };
 const titles = {
   manual: 'Nova reserva', details: 'Ficha da reserva', contact: 'Editar contactos e notas',
   visit: 'Alterar a visita', record: 'Registar contacto', approved:'Aprovar pedido',
-  rejected: 'Recusar pedido', cancelled: 'Cancelar reserva',
+  message: 'Escrever ao cliente', rejected: 'Recusar pedido', cancelled: 'Cancelar reserva',
 };
 type Mode = keyof typeof titles;
 
@@ -78,11 +81,12 @@ function ServiceActions({visit, busy, change, extend, settings=defaultHours}: {
   </section>;
 }
 
-export default function BookingSheet({initial, actor, date, call, close, openFloor, saved, settings, tables, plan}: Props) {
+export default function BookingSheet({initial, emailEnabled=false, authorizationFailed=false, actor, date, call, close, openFloor, saved, settings, tables, plan}: Props) {
   const requestId = useBookingRequestId();
   const [booking, setBooking] = useState(initial);
   const [revision,setRevision] = useState(0);
   const [mode, setMode] = useState<Mode>(booking ? 'details' : 'manual');
+  const [proposedTime,setProposedTime] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,9 +94,25 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
   const dirty = useRef(false);
   const alert = useRef<HTMLParagraphElement>(null);
   const b = booking;
-  function navigate(next?: Mode) {
+  useEffect(()=>{
+    if (!b || !emailEnabled || mode!=='details' || busy || stale ||
+        !['queued','sending'].includes(b.mail_state||'')) return;
+    let active=true;
+    const poll=async()=>{
+      if (document.hidden) return;
+      try {
+        const {bookings}=await call('/admin?id='+encodeURIComponent(b.id)) as {bookings:Booking[]};
+        if (active && bookings[0]) setBooking(bookings[0]);
+      } catch { /* Reopening always fetches the latest status. */ }
+    };
+    const timer=window.setInterval(poll,15000);
+    return ()=>{ active=false; clearInterval(timer); };
+  },[b,busy,call,emailEnabled,mode,stale]);
+
+  function navigate(next?: Mode, proposal='') {
     if (busy || (dirty.current && !window.confirm('Sair sem guardar as alterações?'))) return;
     dirty.current = false;
+    setProposedTime(proposal);
     setError('');
     setSuccess('');
     if (next) setMode(next);
@@ -154,7 +174,16 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
           <button className="staff-outline danger" onClick={() => navigate('rejected')}>Recusar</button>
         </div>}
         {!b.walk_in && <>
-        {b.needs_contact ? <p className="staff-notice"><strong>Falta avisar o cliente.</strong> Liga ou envia uma mensagem. Depois regista o contacto abaixo.</p>
+        {b.email && <Conversation key={revision} b={b} call={call} busy={busy} enabled={emailEnabled && !authorizationFailed}
+          compose={()=>navigate('message')} review={time=>navigate('visit',time)} handled={replyId=>void save('/admin/conversation','PATCH',{id:b.id,replyId},'Resposta marcada como tratada.')}/>}
+        <CustomerEmail b={b} enabled={emailEnabled}/>
+        {emailEnabled && !authorizationFailed && !!b.mail_id && !!b.needs_contact && b.mail_state==='failed' &&
+          <button type="button" className="staff-outline" disabled={busy} onClick={()=>{
+            if (window.confirm('Enviar novamente a decisão para '+b.email+'? Confirma primeiro que o cliente ainda não foi avisado.'))
+              void save('/admin/conversation','POST',{id:b.id,retryId:b.mail_id},'Decisão novamente na fila de envio.');
+          }}>Repetir envio da decisão</button>}
+        {b.needs_contact ? (emailEnabled && !b.mail_error && (b.mail_state==='queued'||b.mail_state==='sending') ? null :
+          <p className="staff-notice"><strong>Confirma o contacto.</strong> Se ligares ou escreveres ao cliente, regista o contacto abaixo.</p>)
           : b.contacted_at ? <p className="staff-success">Último contacto por {b.contact_channel} · {b.contacted_by} · {new Date(b.contacted_at * 1000).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone})}</p> : null}
         <div className="sheet-contacts">
           <a href={'tel:'+b.phone}><StaffIcon name="contact"/>{b.phone}</a>
@@ -162,7 +191,7 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         </div>
         <div className="staff-actions">
           <button className={b.needs_contact ? '' : 'staff-outline'} onClick={() => navigate('record')}>Registar contacto</button>
-          {b.email && <a className="staff-link" target="_blank" rel="noopener noreferrer" href={'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(b.email)+'&su='+encodeURIComponent('Furna — esclarecimento sobre a reserva '+b.id)}>Pedir esclarecimento no Gmail</a>}
+          {b.email && <a className="staff-link" target="_blank" rel="noopener noreferrer" href={'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(b.email)+'&su='+encodeURIComponent('Furna — esclarecimento sobre a reserva '+b.id)}>Escrever no Gmail</a>}
         </div>
         </>}
         {active(b) && <div className="sheet-tools">
@@ -174,14 +203,10 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         <p className="sheet-id">Referência · {b.id}</p>
         {b.status === 'approved' && !b.service_state && <button className="staff-text danger" onClick={() => navigate('cancelled')}>Cancelar reserva</button>}
       </>}
-      {decision && b && <>
-        <p>{decision === 'approved' ? 'A atribuição fica confirmada para este grupo.' : 'As mesas ficam livres para outros pedidos. Esta ação não pode ser anulada.'} A seguir, avisa o cliente e regista o contacto.</p>
-        <div className="sheet-footer">{back}
-          <button className={decision !== 'approved' ? 'destructive' : ''} disabled={busy}
-            onClick={() => save('/admin/bookings','PATCH',{id:b.id,status:decision},'Reserva '+states[decision].toLowerCase()+'.')}>
-            {busy ? 'A guardar…' : decisions[decision]+' e guardar'}</button>
-        </div>
-      </>}
+      {mode==='message' && b && <DecisionEmail authorizationFailed={authorizationFailed} b={b} decision="message" enabled={emailEnabled} call={call} busy={busy} back={back}
+        changed={()=>{dirty.current=true;}} submit={data=>void save('/admin/conversation','POST',data,'Mensagem em fila. O estado e a hora da reserva mantêm-se.')}/>}
+      {decision && b && <DecisionEmail authorizationFailed={authorizationFailed} b={b} decision={decision} enabled={emailEnabled} call={call} busy={busy} back={back}
+        changed={()=>{dirty.current=true;}} submit={data=>void save('/admin/bookings','PATCH',data,'Reserva '+states[decision].toLowerCase()+'.')}/>}
       {b && mode === 'record' && <form className="staff-form" onChange={() => {dirty.current = true;}} onSubmit={e => {
         e.preventDefault();
         const fields = new FormData(e.currentTarget);
@@ -198,16 +223,19 @@ export default function BookingSheet({initial, actor, date, call, close, openFlo
         const fields = new FormData(e.currentTarget);
         if (mode === 'manual') {
           const values = {...group(fields),...contact(fields)};
-          void save('/admin/manual','POST',{...values,requestId:requestId(values)},'Reserva confirmada. Comunica a hora e a data ao cliente.', String(fields.get('date')));
+          void save('/admin/manual','POST',{...values,language:fields.get('language'),requestId:requestId(values)},'Reserva confirmada. Verifica o estado do email na ficha.', String(fields.get('date')));
         } else if (b && mode === 'visit') {
           void save('/admin/edit','PATCH',{id:b.id,...group(fields)},'Visita alterada. Verifica as mesas atribuídas.',String(fields.get('date')));
         } else if (b) {
           void save('/admin/contact','PATCH',{id:b.id,...contact(fields)},'Contactos e observações guardados.');
         }
       }}>
-        {mode === 'manual' && <p className="staff-wide staff-notice">Para pedidos por telefone ou ao balcão. Ao guardar, a reserva fica confirmada e as mesas são atribuídas automaticamente.</p>}
-        {mode !== 'contact' && <GroupFields date={b?.date || (date < today() ? today() : date)} b={b} call={call} tables={tables} plan={plan}/>}
+        {mode === 'manual' && <p className="staff-wide staff-notice">Para pedidos por telefone ou ao balcão. Ao guardar, a reserva fica confirmada, as mesas são atribuídas e a confirmação entra na fila de emails.</p>}
+        {mode==='visit' && proposedTime && <p className="staff-wide staff-notice">Hora atual · {b?.time}. Proposta · {proposedTime}. Guarda apenas se o cliente concordou e a hora continua disponível. {b?.status==='pending'?'Depois de guardar, aprova o pedido.':'Ao guardar, a reserva fica alterada.'}</p>}
+        {mode !== 'contact' && <GroupFields date={b?.date || (date < today() ? today() : date)} b={mode==='visit' && b && proposedTime?{...b,time:proposedTime}:b} call={call} tables={tables} plan={plan}/>}
         {mode !== 'visit' && <ContactFields b={b}/>}
+        {mode==='manual' && <label>Idioma do email<select name="language"><option value="pt">Português</option><option value="en">Inglês</option></select></label>}
+        {mode==='contact' && <p className="staff-wide">Ao alterar o nome, o telefone ou o email, enviamos uma atualização para o endereço indicado. As observações ficam na ficha.</p>}
         {mode === 'visit' && <p className="staff-wide">A sala volta a atribuir mesas disponíveis ao guardar. Confirma a alteração com o cliente.</p>}
         <div className="staff-wide sheet-footer">{back}<button disabled={busy}>{busy ? 'A guardar…' : mode === 'manual' ? 'Confirmar reserva' : 'Guardar alterações'}</button></div>
       </form>}

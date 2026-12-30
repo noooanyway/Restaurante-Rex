@@ -5,10 +5,12 @@ import { randomBytes } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const wrangler = fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url));
 const owner = 'furna.restaurante00@gmail.com';
 const sendScope = 'https://www.googleapis.com/auth/gmail.send';
 
@@ -97,9 +99,25 @@ async function authorize(config) {
   }
 }
 
+// A credential update resumes any PLANNED retries. Failed and uncertain
+// deliveries are never automatically restarted. No customer data is queried.
+async function reviewQueue() {
+  const sql="SELECT count(*) AS waiting FROM gmail_outbox WHERE state IN ('queued','sending') AND event<>'test'";
+  const {stdout}=await promisify(execFile)(process.execPath,[wrangler,'d1','execute','furna-reservas','--remote','--command',sql,'--json'],
+    {cwd:root,windowsHide:true,timeout:45000});
+  const waiting=JSON.parse(stdout)[0]?.results?.[0]?.waiting;
+  if (!Number.isSafeInteger(waiting)) throw new SetupError('Não foi possível verificar a fila. A autorização não foi guardada.');
+  console.log('Mensagens de reservas em fila ou em envio · '+waiting);
+  if (waiting===0) return;
+  const rl=createInterface({input:process.stdin,output:process.stdout});
+  try {
+    const answer=await rl.question('Estas mensagens podem sair ao ativar o Gmail. Escreve ATIVAR para continuar ou Enter para parar e verificar a gestão. ');
+    if (answer.trim()!=='ATIVAR') throw new SetupError('Operação cancelada. As credenciais da Cloudflare não foram alteradas.');
+  } finally {rl.close();}
+}
+
 // Update the three related secrets in one request so credentials never mix across projects.
 function saveSecrets(config, refreshToken) {
-  const wrangler = fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url));
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [wrangler, 'secret', 'bulk'], {
       cwd: root, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true,
@@ -121,6 +139,8 @@ try {
   const config = await readClient();
   failure = 'Não consegui concluir a autorização da Google. Verifica a ligação e volta a executar o comando.';
   const refreshToken = await authorize(config);
+  failure = 'Não foi possível verificar a fila da Cloudflare. Confirma a sessão com npx wrangler login e repete o comando.';
+  await reviewQueue();
   failure = 'Não consegui guardar a autorização na Cloudflare. Executa npx wrangler login e repete a configuração.';
   await saveSecrets(config, refreshToken);
   console.log('Autorização Gmail guardada na Cloudflare.');
