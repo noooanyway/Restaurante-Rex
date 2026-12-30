@@ -16,6 +16,14 @@
 }
 .furna-mark.inverse { mix-blend-mode:screen }
 .furna-mark.inverse img { filter:grayscale(1) invert(1) contrast(2.4) }
+/* Use the lettering as a stencil. Darken/lighten let the page show through
+   the original canvas while keeping the palette colour on the lettering. */
+@media screen {
+  .word-logo .furna-mark { background-color:var(--accent); mix-blend-mode:darken }
+  .word-logo .furna-mark img { filter:grayscale(1) contrast(1.7); mix-blend-mode:screen }
+  .word-logo .furna-mark.inverse { background-color:var(--acid); mix-blend-mode:lighten }
+  .word-logo .furna-mark.inverse img { filter:grayscale(1) contrast(1.7) invert(1); mix-blend-mode:multiply }
+}
 .visitor-head { position:relative; z-index:5; color:var(--ink); background:var(--paper); border-bottom:1px solid var(--line) }
 .visitor-head .furna-width { height:5.8rem; display:flex; align-items:center; gap:clamp(1rem,2vw,2.25rem) }
 .visitor-head .word-logo { flex:none }
