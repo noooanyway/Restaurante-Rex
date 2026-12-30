@@ -62,8 +62,8 @@ export function Hero() {
     <div className="furna-width veil-content">
       <div className="intro-title">
         <p className="locality"><span/>Santo António · Pico, {english ? 'Azores' : 'Açores'}</p>
-        <h1 id="restaurant-name">Furna</h1>
-        <p className="tagline">{english ? 'Restaurant & Terrace' : 'Restaurante e Esplanada'}</p>
+        <h1 id="restaurant-name"><span className="sr-only">Furna · </span>{english ? 'A taste of Pico' : 'Cozinha de autor'}</h1>
+        <p className="tagline">{english ? 'Contemporary Azorean cuisine' : 'com produtos dos Açores'}</p>
         <div className="intro-actions">
           <a className="furna-btn" href="#ementa">{english ? 'View menu' : 'Ver ementa'}<Icon name="arrow" size={18}/></a>
           <a className="furna-btn outlined" href={href('./reservas/')}>{english ? 'Book a table' : 'Reservar mesa'}</a>

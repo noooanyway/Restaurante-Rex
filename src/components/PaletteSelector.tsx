@@ -5,6 +5,7 @@ import { Icon } from './Icons';
 import { useLanguage } from './Language';
 
 const palettes = [
+  ['vinha', 'Vinha do Pico', 'Pico vineyard'],
   ['atlantico', 'Atlântico', 'Atlantic'], ['mineral', 'Mineral', 'Mineral'],
   ['olival', 'Olival', 'Olive grove'], ['barro', 'Barro', 'Clay'],
 ];
@@ -12,7 +13,7 @@ const palettes = [
 export default function PaletteSelector() {
   const { english } = useLanguage();
   const label = english ? 'Colour palette' : 'Paleta de cores';
-  const [selected, setSelected] = useState('atlantico');
+  const [selected, setSelected] = useState('vinha');
 
   function apply(value: string) {
     document.documentElement.dataset.palette = value;

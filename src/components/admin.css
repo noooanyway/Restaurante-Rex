@@ -1,6 +1,6 @@
 .admin-page {
-  --ink:#133f3d; --accent:#116456; --acid:#e2f1eb; --paper:#f5f6f3;
-  --line:#dbe3e0; --staff-ring:#bdcbc8; --staff-bg:white; --staff-danger:#a43129; --muted:#546a69;
+  --ink:#482027; --accent:#762a36; --acid:#f6e8e4; --paper:#f9f6f1;
+  --line:#e6ded8; --staff-ring:#c8b9b4; --staff-bg:white; --staff-danger:#a43129; --muted:#695c59;
   color:var(--ink); background:var(--paper); font:400 1rem/1.5 var(--font-text),sans-serif;
   overflow-wrap:anywhere; font-variant-numeric:tabular-nums; min-height:100svh;
 }
@@ -35,7 +35,7 @@
 .admin-page input[type=checkbox]:not([type=radio]) {width:21px; height:21px; min-height:0; accent-color:var(--ink)}
 .staff-actions,.staff-head,.staff-page-title,.staff-add,.sheet-footer,.day-pending { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
 .staff-brand { display:flex; align-items:center; width:min(14rem,100%); min-height:44px; flex:none }
-.staff-brand img { display:block; width:100%; height:auto }
+
 .staff-eyebrow { color:var(--muted); font-weight:650; font-size:.79rem; text-transform:uppercase; letter-spacing:.12em }
 .staff-success,.admin-alert,.staff-notice { padding:14px 18px; border-radius:10px; margin:16px 0; color:#135c4a; background:#e2f3e9; line-height:1.5 }
 .admin-alert { background:#ffede4; color:#832e1a }

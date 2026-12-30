@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root, [data-palette="atlantico"] { --ink:#193a3c; --accent:#1c5355; --paper:#fcfaf5; --acid:#e0ece9; }
+:root, [data-palette="vinha"] { --ink:#492027; --accent:#722833; --paper:#fdf9f2; --acid:#f3e5e1; }
+[data-palette="atlantico"] { --ink:#193a3c; --accent:#1c5355; --paper:#fcfaf5; --acid:#e0ece9; }
 [data-palette="mineral"] { --ink:#322e29; --accent:#614a34; --paper:#faf8f2; --acid:#eae2d7; }
 [data-palette="olival"] { --ink:#253d2a; --accent:#425f38; --paper:#faf9f0; --acid:#e4ebd8; }
 [data-palette="barro"] { --ink:#5a2e23; --accent:#893e28; --paper:#fff9f2; --acid:#f1ddcf; }

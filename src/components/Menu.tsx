@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { FurnaMark } from './Brand';
 import { menu, menuEn } from '@/data/restaurant';
 import { Island, Sardine } from './Engravings';
 import MenuEtching, { MenuPaper } from './MenuEtching';
@@ -63,7 +63,7 @@ export default function Menu() {
     <p className="sr-only" role="status">{sections.find(item => item.id === active)?.category ?? title}</p>
     <header className="paper-heading">
       <span>{title}</span>
-      <Image src="/Restaurante-Rex/images/furna-logo-escuro.png" width={803} height={661} alt={english ? 'Furna · Restaurant & Terrace' : 'Furna · Restaurante e Esplanada'} loading="eager"/>
+      <FurnaMark alt={english ? 'Furna · Restaurant & Terrace' : 'Furna · Restaurante e Esplanada'}/>
       <span>Santo António · Pico</span>
     </header>
     <div className={active ? 'courses single-course' : 'courses'}>

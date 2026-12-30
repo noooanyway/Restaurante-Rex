@@ -4,26 +4,35 @@
 .furna-btn:hover { background:#ebdfca }
 .furna-btn.outlined { color:var(--cream); border-color:#fff9eeb0; background:#21180f24 }
 .furna-btn.outlined:hover { color:#26241e; background:var(--cream) }
-.word-logo { display:flex; align-items:center; width:clamp(10rem,14vw,12.5rem); min-height:44px }
-.word-logo img { display:block; width:100%; height:auto }
-.visitor-head { position:absolute; inset:0 0 auto; z-index:5; color:var(--cream); border-bottom:1px solid #fffaea40 }
+.word-logo { display:flex; align-items:center; width:clamp(9rem,11.8vw,10.45rem); min-height:44px }
+.furna-mark {
+  display:block; width:100%; min-height:0; position:relative; aspect-ratio:1360/580; overflow:hidden;
+  mix-blend-mode:multiply;
+}
+.furna-mark img {
+  position:absolute; left:0; top:0; display:block; width:112.94118%; height:auto; max-width:none;
+  transform:translate(-5.859375%,-21.97265625%);
+  filter:contrast(1.08) brightness(1.035);
+}
+.furna-mark.inverse { mix-blend-mode:screen }
+.furna-mark.inverse img { filter:grayscale(1) invert(1) contrast(2.4) }
+.visitor-head { position:relative; z-index:5; color:var(--ink); background:var(--paper); border-bottom:1px solid var(--line) }
 .visitor-head .furna-width { height:5.8rem; display:flex; align-items:center; gap:clamp(1rem,2vw,2.25rem) }
 .visitor-head .word-logo { flex:none }
 .visitor-head nav { margin-inline:auto; white-space:nowrap }
-.site-languages { display:flex; align-items:center; flex:none; font-size:.88rem; font-weight:500; text-shadow:0 1px 5px #0005 }
+.site-languages { display:flex; align-items:center; flex:none; font-size:.88rem; font-weight:500; }
 .site-languages span { opacity:.65; font-size:.8rem }
 .site-languages button { width:42px; min-height:44px; letter-spacing:.04em; position:relative }
 .site-languages button[aria-pressed=true] { font-weight:750 }
-.site-languages button::after { content:''; position:absolute; inset:auto 24% .42rem; height:2px; background:#e2bf84; transform:scaleX(0); transition:transform .2s }
+.site-languages button::after { content:''; position:absolute; inset:auto 24% .42rem; height:2px; background:var(--accent); transform:scaleX(0); transition:transform .2s }
 .site-languages button[aria-pressed=true]::after,.site-languages button:hover::after { transform:none }
 .visitor-head .compact-label { display:none }
 .visitor-head nav { display:flex; gap:clamp(1.6rem,3vw,3.6rem); align-items:center; font-weight:500 }
-.visitor-head nav a { padding-block:.75rem; position:relative; text-shadow:0 1px 5px #0005 }
+.visitor-head nav a { padding-block:.75rem; position:relative; }
 .visitor-head nav a::after { position:absolute; bottom:.4rem; left:0; right:0; height:1px; background:currentColor; content:''; transform:scaleX(0); transition:transform .2s }
 .visitor-head nav a:hover::after, .visitor-head nav a:focus-visible::after { transform:none }
-.visitor-head .furna-btn { justify-self:end; min-height:2.9rem; padding:.7rem 1.3rem; font-size:.95rem }
-.visitor-head.solid { position:relative; background:var(--ink) }
-.visitor-head.solid nav a { text-shadow:none }
+.visitor-head .furna-btn { background:var(--accent); color:var(--cream); justify-self:end; min-height:2.9rem; padding:.7rem 1.3rem; font-size:.95rem }
+.visitor-head .furna-btn:hover { background:var(--ink) }
 .phone-number { white-space:nowrap; font-variant-numeric:tabular-nums }
 a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text-underline-offset:4px }
 .phone-cost { font-size:.85rem; line-height:1.4 }
@@ -38,11 +47,11 @@ a.phone-number,.phone-link:hover .phone-number { text-decoration:underline; text
 .furna-hero > img { object-fit:cover; object-position:55% center; z-index:-2; opacity:0; transition:opacity .65s }
 .furna-hero > .is-current { opacity:1 }
 .furna-hero::before { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,#0d0e0cdf 0%,#130c0659 16%,transparent 36%,transparent 66%,#100a06a6 100%),linear-gradient(90deg,#0b1312bb,#130f0866 34%,transparent 68%) }
-.veil-content { display:flex; flex-direction:column; min-height:clamp(34rem, min(74svh,51vw), 51rem); padding-top:5.8rem }
+.veil-content { display:flex; flex-direction:column; min-height:clamp(30rem, min(66svh,44vw), 45rem) }
 .intro-title { margin-block:auto; padding-block:clamp(3rem,4.5vw,5rem) 2.2rem }
 .locality { display:flex; align-items:center; gap:1rem; font-size:.85rem; letter-spacing:.19em; text-transform:uppercase; font-weight:500 }
 .locality span { width:2.8rem; height:1px; background:#dbb778 }
-.intro-title h1 { margin:.75rem 0 .6rem -.04em; font-weight:500; font-size:clamp(7rem,9.7vw,10rem); letter-spacing:-.045em; line-height:.93 }
+.intro-title h1 { margin:.75rem 0 .6rem -.04em; font-weight:500; font-size:clamp(4rem,5.9vw,6.6rem); letter-spacing:-.045em; line-height:.93 }
 .tagline { font:italic 500 clamp(2rem,3.05vw,3.3rem)/1.15 var(--font-editorial), Georgia,serif; letter-spacing:-.025em }
 .intro-actions .furna-btn:first-child svg { transform:rotate(90deg) }
 .intro-actions { display:flex; gap:1rem; margin-top:clamp(2rem,3vw,3rem) }
@@ -135,12 +144,12 @@ body:has(.lightbox[open], .visit-links dialog[open]) { overflow:hidden }
   .site-languages { margin-left:auto }
   .visitor-head .furna-width { display:flex; justify-content:space-between; gap:.75rem; height:4.8rem }
   .visitor-head nav { display:none }
-  .visitor-head.is-open { background:var(--ink) }
-  .visitor-head.is-open nav { position:absolute; z-index:2; top:100%; left:0; right:0; display:grid; gap:0; padding:0 5% 1.2rem; background:var(--ink); box-shadow:0 12px 12px #0001 }
-  .visitor-head.is-open nav a { text-shadow:none; border-top:1px solid #ffffff36; padding:.9rem 0 }
+  .visitor-head.is-open { background:var(--paper) }
+  .visitor-head.is-open nav { position:absolute; z-index:2; top:100%; left:0; right:0; display:grid; gap:0; padding:0 5% 1.2rem; background:var(--paper); box-shadow:0 12px 12px #0001 }
+  .visitor-head.is-open nav a { border-top:1px solid var(--line); padding:.9rem 0 }
   .nav-trigger { display:grid; place-items:center; width:44px; height:44px; flex:none; margin-right:-.55rem }
   .furna-hero > img { object-position:63% center }
-  .intro-title h1 { font-size:7rem }
+  .intro-title h1 { font-size:4.15rem }
   .visit-links > :is(a,button) { flex-direction:column; text-align:center }
   .table-invite .furna-width { display:flex; flex-direction:column; text-align:center; gap:1.5rem }
   .table-invite .locality { display:none }
@@ -155,12 +164,12 @@ body:has(.lightbox[open], .visit-links dialog[open]) { overflow:hidden }
   .visitor-head .furna-btn { font-size:.88rem; min-height:2.75rem; padding:.65rem .85rem; gap:.45rem }
   .phone-header .phone-cost { font-size:.78rem; max-width:16ch; line-height:1.15; text-wrap:balance }
   .phone-header .phone-number { font-size:.93rem }
-  .veil-content { min-height:clamp(33rem,68svh,40rem); padding-top:4.5rem }
+  .veil-content { min-height:clamp(28rem,60svh,36rem) }
   .furna-hero > img { object-position:68% center }
   .furna-hero::before { background:linear-gradient(180deg,#0a0704ed,transparent 24%,#10080566 43%,#100905ce 100%),linear-gradient(68deg,#120905c9,#160e0699 28%,transparent 85%) }
   .intro-title { padding-block:5rem 2.4rem }
-  .intro-title h1 { font-size:clamp(6rem,25vw,7.25rem); margin-block:.6rem .45rem }
-  .tagline { font-size:clamp(1.82rem,7.7vw,2.4rem) }
+  .intro-title h1 { font-size:clamp(2.45rem,11.3vw,4.15rem); margin-block:.6rem .45rem }
+  .tagline { font-size:clamp(1.6rem,6.7vw,2.4rem) }
   .locality { font-size:.78rem; gap:.65rem; letter-spacing:.15em }
   .locality span { width:1.8rem }
   .intro-actions { gap:.7rem; margin-top:1.85rem }
@@ -193,7 +202,7 @@ body:has(.lightbox[open], .visit-links dialog[open]) { overflow:hidden }
   .visitor-head .furna-btn :is(svg,span:first-of-type) { display:none }
   .visitor-head .compact-label { display:inline }
   .visitor-head.solid .furna-width { height:auto; flex-wrap:wrap; padding-top:.7rem; row-gap:.55rem }
-  .visitor-head.solid .phone-header { order:1; flex-basis:100%; min-height:44px; justify-content:center; border-top:1px solid #fffaea40; text-align:center; padding:.45rem 0 }
+  .visitor-head.solid .phone-header { order:1; flex-basis:100%; min-height:44px; justify-content:center; border-top:1px solid var(--line); text-align:center; padding:.45rem 0 }
   .phone-header > span { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.2rem .6rem }
   .phone-header .phone-cost { max-width:none; margin:0 }
 }
